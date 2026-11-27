@@ -1,11 +1,9 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Spinner, Button, Badge } from 'react-bootstrap';
-import {
-    getPastDanceAttempt,
-    getDanceAttemptStreamUrl,
-    getVideoStreamUrl,
-} from '../api/calls';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {useNavigate, useParams} from 'react-router-dom';
+import {Button, Spinner} from 'react-bootstrap';
+import {getDanceAttemptStreamUrl, getPastDanceAttempt, getVideoStreamUrl} from '../../api/calls';
+import './Score.css';
+import {getEndScore} from "../../config/dance_scoring";
 
 const ANALYSIS_POLL_INTERVAL_MS = 1500;
 const NORMALIZATION_POLL_INTERVAL_MS = 1500;
@@ -96,6 +94,15 @@ const getScoredFrames = (data) => {
         .sort((a, b) => a.timestamp_sec - b.timestamp_sec);
 };
 
+const getScoreTierClass = (score) => {
+    const numericScore = Number(score);
+    if (Number.isNaN(numericScore)) return 'score-tier--mid';
+    if (numericScore >= getEndScore('perfect')) return 'score-tier--perfect';
+    if (numericScore >= getEndScore('great')) return 'score-tier--high';
+    if (numericScore >= getEndScore('good')) return 'score-tier--mid';
+    return 'score-tier--low';
+};
+
 const isAtVideoEnd = (videoEl) =>
     Boolean(
         videoEl &&
@@ -124,11 +131,7 @@ const waitForSeeked = (videoEl, timeoutMs = 1500) =>
 
 function ScoreDeltaBadge({ delta }) {
     if (delta === null || !Number.isFinite(delta)) {
-        return (
-            <Badge bg="secondary" className="fs-6 px-3 py-2 rounded-pill">
-                &mdash;
-            </Badge>
-        );
+        return <span className="delta-badge delta-badge--neutral">—</span>;
     }
 
     const rounded = Math.round(delta);
@@ -136,25 +139,21 @@ function ScoreDeltaBadge({ delta }) {
 
     if (rounded > 0) {
         return (
-            <Badge bg="success" className="fs-6 px-3 py-2 rounded-pill">
-                &#9650; {absPts} pts
-            </Badge>
+            <span className="delta-badge delta-badge--pos">
+                ▲ {absPts} pts
+            </span>
         );
     }
 
     if (rounded < 0) {
         return (
-            <Badge bg="danger" className="fs-6 px-3 py-2 rounded-pill">
-                &#9660; {absPts} pts
-            </Badge>
+            <span className="delta-badge delta-badge--neg">
+                ▼ {absPts} pts
+            </span>
         );
     }
 
-    return (
-        <Badge bg="secondary" className="fs-6 px-3 py-2 rounded-pill">
-            0 pts
-        </Badge>
-    );
+    return <span className="delta-badge delta-badge--neutral">0 pts</span>;
 }
 
 export default function Score() {
@@ -462,10 +461,8 @@ export default function Score() {
         : new Date().toLocaleDateString();
 
     const totalScore = Math.round(scoreData?.score ?? scoreData?.total_score ?? 0);
-    const scoreColor = totalScore >= 80 ? 'text-success' : totalScore >= 50 ? 'text-warning' : 'text-danger';
-
     const diffFromPrevious = extractDeltaValue(scoreData, 'score_diff_previous');
-    const diffFromBest = extractDeltaValue(scoreData, 'score_diff_best');
+    // const diffFromBest = extractDeltaValue(scoreData, 'score_diff_best');
 
     const scoredFrames = getScoredFrames(scoreData);
     const activeFrame = scoredFrames.reduce((closest, frame) => {
@@ -478,198 +475,230 @@ export default function Score() {
     const controlsDisabled = isNormalizingVideo || (!userVideoUrl && !instructorVideoUrl);
 
     return (
-        <div className="min-vh-100 bg-black text-light p-4 d-flex flex-column">
+        <div className="min-vh-100 text-light p-4 d-flex flex-column attempt-page-wrapper">
             <div className="container-fluid flex-grow-1 d-flex flex-column" style={{ maxWidth: '1400px' }}>
-                <div className="d-flex justify-content-between align-items-center mb-4">
+                <div className="d-flex justify-content-between align-items-center mb-3">
                     <Button
-                        variant="outline-secondary"
                         size="sm"
-                        className="rounded-pill px-3 text-light"
+                        className="back-pill-btn border-0 px-3 py-1 fw-medium"
                         onClick={() => navigate('/')}
                     >
-                        &larr; Back to Menu
+                        ← Back to videos
                     </Button>
-                    <span className="text-secondary small">Attempt on {attemptDate}</span>
+                    <span className="text-light opacity-75 small">Attempt on {attemptDate}</span>
                 </div>
 
-                <div className="bg-dark border border-secondary rounded-4 p-4 mb-4 shadow d-flex flex-wrap justify-content-between align-items-center gap-3">
-                    <div>
-                        <div className="text-secondary text-uppercase small fw-semibold tracking-wide">
-                            Overall Score
+                <div className="main-glass-card flex-grow-1 d-flex flex-column justify-content-between p-4">
+                    <div
+                        className="stats-header-row d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 px-2">
+                        <div className="stats-col stats-col--left">
+                            <div className="text-light opacity-75 small mb-1">
+                                Overall score
+                            </div>
+                            <div className="d-flex align-items-baseline">
+                                <span className={`overall-score-value fw-bold ${getScoreTierClass(totalScore)}`}>
+                                    {totalScore}
+                                </span>
+                                <span className="fs-6 text-light opacity-75 ms-1">/100</span>
+                            </div>
                         </div>
-                        <div className="d-flex align-items-baseline gap-2">
-                            <span className={`display-4 fw-bold ${scoreColor}`}>{totalScore}</span>
-                            <span className="fs-4 text-secondary">/ 100</span>
-                        </div>
-                    </div>
 
-                    {activeFrame && (
-                        <div className="text-md-center">
-                            <div className="text-secondary text-uppercase small fw-semibold mb-1">
-                                Nearest Keyframe ({activeFrame.timestamp_sec.toFixed(2)}s)
-                            </div>
-                            <div className="d-flex align-items-center justify-content-center gap-2">
-                                <Badge bg="info" text="dark" className="fs-6 px-3 py-2 rounded-pill">
-                                    Score: {Math.round(activeFrame.score*100)}
-                                </Badge>
-                                <Badge bg="secondary" className="fs-6 px-3 py-2 rounded-pill">
-                                    Delay: {activeFrame.delay_sec >= 0 ? `+${activeFrame.delay_sec.toFixed(2)}s` : `${activeFrame.delay_sec.toFixed(2)}s`}
-                                </Badge>
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="d-flex align-items-center gap-4 text-md-end">
-                        <div>
-                            <div className="text-secondary text-uppercase small fw-semibold mb-1">
-                                vs. Last Attempt
-                            </div>
-                            <ScoreDeltaBadge delta={diffFromPrevious} />
-                        </div>
-                        <div>
-                            <div className="text-secondary text-uppercase small fw-semibold mb-1">
-                                vs. Best Attempt
-                            </div>
-                            <ScoreDeltaBadge delta={diffFromBest} />
-                        </div>
-                    </div>
-                </div>
-
-                <div className="row g-4 flex-grow-1 mb-4">
-                    <div className="col-lg-6 d-flex flex-column">
-                        <div className="d-flex justify-content-between align-items-center mb-2 px-1">
-                            <span className="fw-semibold text-light">Your Attempt</span>
-                            <Badge bg="secondary" className="fw-normal">Camera</Badge>
-                        </div>
-                        <div
-                            className="bg-dark border border-secondary rounded-4 flex-grow-1 position-relative overflow-hidden shadow-lg d-flex justify-content-center align-items-center"
-                            style={{ minHeight: '360px' }}
-                        >
-                            {isNormalizingVideo ? (
-                                <div className="text-center text-secondary d-flex flex-column align-items-center gap-2">
-                                    <Spinner animation="border" variant="primary" size="sm" />
-                                    <span>Preparing video for playback...</span>
+                        {activeFrame && (
+                            <div
+                                className="stats-col stats-col--center d-flex align-items-center justify-content-center gap-3">
+                                <div className="stat-pill score-pill px-3 py-1 fw-medium">
+                                    Score: {(activeFrame.score).toFixed(2)}
                                 </div>
-                            ) : userVideoUrl && !userVideoError ? (
-                                <video
-                                    key={userVideoUrl}
-                                    ref={userVideoRef}
-                                    src={userVideoUrl}
-                                    preload="auto"
-                                    className="position-absolute w-100 h-100 object-fit-contain"
-                                    onTimeUpdate={handleTimeUpdate}
-                                    onEnded={handleVideoEnded}
-                                    onError={handleUserVideoError}
-                                    playsInline
-                                    muted
-                                />
-                            ) : userVideoError ? (
-                                <div className="text-center d-flex flex-column align-items-center gap-2">
+                                <div className="stat-pill status-pill px-3 py-1 fw-medium">
+                                    {activeFrame.delay_sec > 0.05
+                                        ? 'Too late!'
+                                        : activeFrame.delay_sec < -0.05
+                                            ? 'Too early!'
+                                            : 'On time!'}
+                                </div>
+                            </div>
+                        )}
+
+                        <div
+                            className="stats-col stats-col--right d-flex align-items-center justify-content-end gap-4 text-end">
+                            <div>
+                                <div className="text-light opacity-75 small mb-1">
+                                    Difference from last attempt
+                                </div>
+                                <ScoreDeltaBadge delta={diffFromPrevious}/>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="row g-4 flex-grow-1 px-2 my-1">
+                        <div className="col-lg-6 d-flex flex-column">
+                            <div className="d-flex justify-content-between align-items-center mb-2 px-1">
+                                <span className="video-header-label fw-semibold">Your Attempt</span>
+                                <span className="video-header-badge">Camera</span>
+                            </div>
+                            <div
+                                className="video-frame-box w-100 flex-grow-1 position-relative overflow-hidden d-flex justify-content-center align-items-center"
+                                style={{minHeight: '360px'}}
+                            >
+                                {isNormalizingVideo ? (
+                                    <div
+                                        className="text-center text-secondary d-flex flex-column align-items-center gap-2">
+                                        <Spinner animation="border" variant="light" size="sm"/>
+                                        <span>Preparing video for playback...</span>
+                                    </div>
+                                ) : userVideoUrl && !userVideoError ? (
+                                    <video
+                                        key={userVideoUrl}
+                                        ref={userVideoRef}
+                                        src={userVideoUrl}
+                                        preload="auto"
+                                        className="position-absolute w-100 h-100 object-fit-contain"
+                                        onTimeUpdate={handleTimeUpdate}
+                                        onEnded={handleVideoEnded}
+                                        onError={handleUserVideoError}
+                                        playsInline
+                                        muted
+                                    />
+                                ) : userVideoError ? (
+                                    <div className="text-center d-flex flex-column align-items-center gap-2">
+                                        <span className="text-secondary">User video unavailable</span>
+                                        <Button
+                                            variant="outline-light"
+                                            size="sm"
+                                            className="rounded-pill px-3"
+                                            onClick={handleRetryUserVideo}
+                                        >
+                                            Retry
+                                        </Button>
+                                    </div>
+                                ) : (
                                     <span className="text-secondary">User video unavailable</span>
-                                    <Button
-                                        variant="outline-light"
-                                        size="sm"
-                                        className="rounded-pill px-3"
-                                        onClick={handleRetryUserVideo}
-                                    >
-                                        Retry
-                                    </Button>
-                                </div>
-                            ) : (
-                                <span className="text-secondary">User video unavailable</span>
-                            )}
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="col-lg-6 d-flex flex-column">
+                            <div className="d-flex justify-content-between align-items-center mb-2 px-1">
+                                <span className="video-header-label fw-semibold">Video</span>
+                                <span className="video-header-badge video-header-badge--ref">Reference</span>
+                            </div>
+                            <div
+                                className="video-frame-box w-100 flex-grow-1 position-relative overflow-hidden d-flex justify-content-center align-items-center"
+                                style={{minHeight: '360px'}}
+                            >
+                                {instructorVideoUrl && !instructorVideoError ? (
+                                    <video
+                                        ref={instructorVideoRef}
+                                        src={instructorVideoUrl}
+                                        preload="auto"
+                                        className="position-absolute w-100 h-100 object-fit-contain"
+                                        onTimeUpdate={handleTimeUpdate}
+                                        onEnded={handleVideoEnded}
+                                        onError={() => setInstructorVideoError(true)}
+                                        playsInline
+                                    />
+                                ) : (
+                                    <span className="text-secondary">Instructor video unavailable</span>
+                                )}
+                            </div>
                         </div>
                     </div>
 
-                    <div className="col-lg-6 d-flex flex-column">
-                        <div className="d-flex justify-content-between align-items-center mb-2 px-1">
-                            <span className="fw-semibold text-light">Instructor</span>
-                            <Badge bg="primary" className="fw-normal">Reference</Badge>
+                    <div className="d-flex justify-content-center pt-3 pb-1">
+                        <div className="playback-pill-bar px-4 py-2 d-flex align-items-center gap-3">
+                            <button
+                                type="button"
+                                className="control-icon-btn"
+                                title="Back 1 second"
+                                onClick={() => skipSeconds(-1)}
+                                disabled={controlsDisabled}
+                            >
+                                <svg width="32" height="22" viewBox="0 0 32 22" fill="none">
+                                    <path
+                                        d="M14.5 5.4 L6.4 10.1 Q4.8 11 6.4 11.9 L14.5 16.6 Q16 17.5 16 15.7 V6.3 Q16 4.5 14.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                    <path
+                                        d="M25.5 5.4 L17.4 10.1 Q15.8 11 17.4 11.9 L25.5 16.6 Q27 17.5 27 15.7 V6.3 Q27 4.5 25.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="control-icon-btn"
+                                title="Previous keyframe"
+                                onClick={() => skipToKeyframe('prev')}
+                                disabled={controlsDisabled || scoredFrames.length === 0}
+                            >
+                                <svg width="20" height="22" viewBox="0 0 20 22" fill="none">
+                                    <path
+                                        d="M14.5 5.4 L6.4 10.1 Q4.8 11 6.4 11.9 L14.5 16.6 Q16 17.5 16 15.7 V6.3 Q16 4.5 14.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="play-control-btn px-3 py-1 fw-medium"
+                                onClick={togglePlayPause}
+                                disabled={controlsDisabled}
+                            >
+                                {isPlaying ? 'Pause' : 'Play'}
+                            </button>
+
+                            <div className="time-readout-pill px-3 py-1 fw-medium">
+                                {currentTime.toFixed(2)} s
+                            </div>
+
+                            <button
+                                type="button"
+                                className="control-icon-btn"
+                                title="Next keyframe"
+                                onClick={() => skipToKeyframe('next')}
+                                disabled={controlsDisabled || scoredFrames.length === 0}
+                            >
+                                <svg width="20" height="22" viewBox="0 0 20 22" fill="none">
+                                    <path
+                                        d="M5.5 5.4 L13.6 10.1 Q15.2 11 13.6 11.9 L5.5 16.6 Q4 17.5 4 15.7 V6.3 Q4 4.5 5.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="control-icon-btn"
+                                title="Forward 1 second"
+                                onClick={() => skipSeconds(1)}
+                                disabled={controlsDisabled}
+                            >
+                                <svg width="32" height="22" viewBox="0 0 32 22" fill="none">
+                                    <path
+                                        d="M6.5 5.4 L14.6 10.1 Q16.2 11 14.6 11.9 L6.5 16.6 Q5 17.5 5 15.7 V6.3 Q5 4.5 6.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                    <path
+                                        d="M17.5 5.4 L25.6 10.1 Q27.2 11 25.6 11.9 L17.5 16.6 Q16 17.5 16 15.7 V6.3 Q16 4.5 17.5 5.4 Z"
+                                        stroke="#22172b"
+                                        strokeWidth="2.1"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </button>
                         </div>
-                        <div
-                            className="bg-dark border border-secondary rounded-4 flex-grow-1 position-relative overflow-hidden shadow-lg d-flex justify-content-center align-items-center"
-                            style={{ minHeight: '360px' }}
-                        >
-                            {instructorVideoUrl && !instructorVideoError ? (
-                                <video
-                                    ref={instructorVideoRef}
-                                    src={instructorVideoUrl}
-                                    preload="auto"
-                                    className="position-absolute w-100 h-100 object-fit-contain"
-                                    onTimeUpdate={handleTimeUpdate}
-                                    onEnded={handleVideoEnded}
-                                    onError={() => setInstructorVideoError(true)}
-                                    playsInline
-                                />
-                            ) : (
-                                <span className="text-secondary">Instructor video unavailable</span>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="d-flex justify-content-center pb-3">
-                    <div className="bg-dark border border-secondary rounded-pill px-4 py-2 shadow-lg d-flex align-items-center gap-3">
-                        <Button
-                            variant="outline-light"
-                            size="sm"
-                            className="rounded-pill border-0 px-3 fs-5"
-                            title="Back 1 second"
-                            onClick={() => skipSeconds(-1)}
-                            disabled={controlsDisabled}
-                        >
-                            &laquo;
-                        </Button>
-
-                        <Button
-                            variant="outline-light"
-                            size="sm"
-                            className="rounded-pill border-0 px-3 fs-5"
-                            title="Previous keyframe"
-                            onClick={() => skipToKeyframe('prev')}
-                            disabled={controlsDisabled || scoredFrames.length === 0}
-                        >
-                            &lsaquo;
-                        </Button>
-
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            className="rounded-pill px-3 fw-semibold"
-                            onClick={togglePlayPause}
-                            disabled={controlsDisabled}
-                        >
-                            {isPlaying ? 'Pause' : 'Play'}
-                        </Button>
-
-                        <div
-                            className="bg-warning text-dark rounded-pill px-3 py-1 fw-bold font-monospace fs-5"
-                            style={{ minWidth: '88px', textAlign: 'center' }}
-                        >
-                            {currentTime.toFixed(2)}s
-                        </div>
-
-                        <Button
-                            variant="outline-light"
-                            size="sm"
-                            className="rounded-pill border-0 px-3 fs-5"
-                            title="Next keyframe"
-                            onClick={() => skipToKeyframe('next')}
-                            disabled={controlsDisabled || scoredFrames.length === 0}
-                        >
-                            &rsaquo;
-                        </Button>
-
-                        <Button
-                            variant="outline-light"
-                            size="sm"
-                            className="rounded-pill border-0 px-3 fs-5"
-                            title="Forward 1 second"
-                            onClick={() => skipSeconds(1)}
-                            disabled={controlsDisabled}
-                        >
-                            &raquo;
-                        </Button>
                     </div>
                 </div>
             </div>

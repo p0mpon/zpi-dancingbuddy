@@ -49,3 +49,9 @@ export function getFilterGroupsForMode(modeConfig) {
         (group) => allowedKeys.has(group.paramName) || allowedKeys.has(group.id)
     );
 }
+
+export function getOptionLabel(options, key, fallback = key) {
+    if (!key) return "";
+    const match = options.find((item) => item.key === key);
+    return match ? match.value : fallback;
+}

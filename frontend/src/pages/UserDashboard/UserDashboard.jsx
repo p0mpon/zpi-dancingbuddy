@@ -1,29 +1,17 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, {useEffect, useRef, useState} from "react";
+import {Alert, Button, Col, Form, Image, Modal, Row} from "react-bootstrap";
+import {Check2, Clipboard, ExclamationTriangleFill, TrashFill} from "react-bootstrap-icons";
+import {useAuth} from "../../context/AuthContext";
 import {
-    Button,
-    Row,
-    Col,
-    Card,
-    Image,
-    Form,
-    Alert,
-    Modal
-} from "react-bootstrap";
-import {
-    TrashFill,
-    Clipboard,
-    Check2,
-    ExclamationTriangleFill
-} from "react-bootstrap-icons";
-import { useAuth } from "../context/AuthContext";
-import {
-    updateCurrentUserProfile,
-    deleteUserAvatar,
-    changeUserUsername,
     changeUserPassword,
+    changeUserUsername,
+    deleteCurrentUserAccount,
+    deleteUserAvatar,
     regenerateUserRecoveryCode,
-    deleteCurrentUserAccount
-} from "../api/calls.js";
+    updateCurrentUserProfile
+} from "../../api/calls.js";
+import VideoList from "../../components/PageContent/VideoList";
+import './UserDashboard.css'
 
 const DEFAULT_AVATAR = "/default-avatar.png";
 
@@ -281,125 +269,118 @@ export default function UserDashboard() {
     return (
         <>
             {/* User Profile Header Card */}
-            <Card bg="black" text="light" className="border-secondary shadow-sm mb-4">
-                <Card.Body className="p-4">
-                    <Row className="align-items-center g-4">
-                        <Col xs="auto">
-                            <div
-                                className="rounded-circle border border-2 overflow-hidden d-flex align-items-center justify-content-center bg-dark shadow-sm"
-                                style={{ width: "96px", height: "96px" }}
-                            >
-                                <Image
-                                    src={currentAvatarSrc}
-                                    alt={user.nickname}
-                                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                                />
-                            </div>
-                        </Col>
+            <div className="ud-container p-4 mb-4 shadow-sm">
+                <Row className="align-items-center g-4">
+                    <Col xs="auto">
+                        <div
+                            className="rounded-circle overflow-hidden d-flex align-items-center justify-content-center ud-avatar-ring"
+                            style={{width: "92px", height: "92px"}}
+                        >
+                            <Image
+                                src={currentAvatarSrc}
+                                alt={user.nickname}
+                                style={{width: "100%", height: "100%", objectFit: "cover"}}
+                            />
+                        </div>
+                    </Col>
 
-                        <Col xs={12} sm="auto" className="me-sm-4">
-                            <h3 className="fw-bold mb-1">{user.nickname}</h3>
-                            <div className="text-secondary">{user.username}</div>
-                        </Col>
+                    <Col xs={12} sm="auto" className="me-sm-5">
+                        <h4 className="fw-bold mb-0 text-white">{user.nickname}</h4>
+                        <div className="small ud-muted-text">{user.username}</div>
+                    </Col>
 
-                        <Col xs={12} md className="ps-md-4">
-                            <div className="fw-semibold text-light mb-1">About me</div>
-                            <p className="text-secondary mb-0 small" style={{ maxWidth: "600px", whiteSpace: "pre-wrap" }}>
-                                {user.bio || "No bio added yet."}
-                            </p>
-                        </Col>
-                    </Row>
-                </Card.Body>
-            </Card>
-
-            {/* Navigation Tabs */}
-            <div className="d-flex align-items-center gap-2 mb-2">
-                <Button
-                    variant={activeTab === "videos" ? "light" : "link"}
-                    className={`px-4 py-2 text-decoration-none fw-semibold border-0 ${
-                        activeTab === "videos" ? "text-dark" : "text-secondary"
-                    }`}
-                    style={{
-                        borderRadius: "8px 8px 0 0",
-                        opacity: activeTab === "videos" ? 1 : 0.8
-                    }}
-                    onClick={() => setActiveTab("videos")}
-                >
-                    My videos
-                </Button>
-                <Button
-                    variant={activeTab === "account_settings" ? "light" : "link"}
-                    className={`px-4 py-2 text-decoration-none fw-semibold border-0 ${
-                        activeTab === "account_settings" ? "text-dark" : "text-secondary"
-                    }`}
-                    style={{
-                        borderRadius: "8px 8px 0 0",
-                        opacity: activeTab === "account_settings" ? 1 : 0.8
-                    }}
-                    onClick={() => setActiveTab("account_settings")}
-                >
-                    Account settings
-                </Button>
-                <Button
-                    variant={activeTab === "credentials" ? "light" : "link"}
-                    className={`px-4 py-2 text-decoration-none fw-semibold border-0 ${
-                        activeTab === "credentials" ? "text-dark" : "text-secondary"
-                    }`}
-                    style={{
-                        borderRadius: "8px 8px 0 0",
-                        opacity: activeTab === "credentials" ? 1 : 0.8
-                    }}
-                    onClick={() => setActiveTab("credentials")}
-                >
-                    Credentials
-                </Button>
+                    <Col xs={12} md className="ps-md-3">
+                        <div className="fw-semibold mb-1 text-white">About me</div>
+                        <p
+                            className="mb-0 small ud-muted-text"
+                            style={{maxWidth: "600px", whiteSpace: "pre-wrap"}}
+                        >
+                            {user.bio || "No bio added yet."}
+                        </p>
+                    </Col>
+                </Row>
             </div>
 
             {/* Main Tabs Container */}
-            <Card bg="black" text="light" className="border-secondary shadow-sm mb-4">
-                <Card.Body className="p-4">
+            <div className="ud-container mb-4 shadow-sm">
+                {/* Edge-to-Edge Tab Header Bar */}
+                <div className="ud-tab-header d-flex align-items-center gap-2">
+                    <Button
+                        variant="link"
+                        className={`px-4 py-2 text-decoration-none border-0 ud-tab-btn ${
+                            activeTab === "videos" ? "ud-tab-btn-active" : ""
+                        }`}
+                        onClick={() => setActiveTab("videos")}
+                    >
+                        My videos
+                    </Button>
+                    <Button
+                        variant="link"
+                        className={`px-4 py-2 text-decoration-none border-0 ud-tab-btn ${
+                            activeTab === "account_settings" ? "ud-tab-btn-active" : ""
+                        }`}
+                        onClick={() => setActiveTab("account_settings")}
+                    >
+                        Account settings
+                    </Button>
+                    <Button
+                        variant="link"
+                        className={`px-4 py-2 text-decoration-none border-0 ud-tab-btn ${
+                            activeTab === "credentials" ? "ud-tab-btn-active" : ""
+                        }`}
+                        onClick={() => setActiveTab("credentials")}
+                    >
+                        Credentials
+                    </Button>
+                </div>
+
+                <div className="p-4">
                     {/* Tab: My videos */}
                     {activeTab === "videos" && (
-                        <div className="py-5 text-center text-secondary">
-                            {/* Video list intentionally left empty for now */}
+                        <div className="py-1 text-center text-white">
+                            <VideoList mode={"user_specific"}/>
                         </div>
                     )}
 
                     {/* Tab: Account settings */}
                     {activeTab === "account_settings" && (
-                        <div>
+                        <div className="pt-1 text-white">
                             {profileState.error && (
-                                <Alert variant="danger" className="py-2 small">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {profileState.error}
                                 </Alert>
                             )}
                             {profileState.success && (
-                                <Alert variant="success" className="py-2 small">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {profileState.success}
                                 </Alert>
                             )}
 
                             <Form onSubmit={handleProfileSubmit}>
                                 <Form.Group controlId="accountNickname" className="mb-4">
-                                    <Form.Label className="d-block mb-2">Nickname</Form.Label>
+                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                        Nickname
+                                    </Form.Label>
                                     <Form.Control
                                         type="text"
                                         value={nickname}
                                         onChange={(e) => setNickname(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
 
                                 <Form.Group controlId="accountAvatar" className="mb-4">
-                                    <Form.Label className="d-block mb-2">Avatar</Form.Label>
+                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                        Avatar
+                                    </Form.Label>
                                     <div className="d-flex align-items-center gap-3">
                                         <Image
                                             src={currentAvatarSrc}
                                             roundedCircle
-                                            style={{ width: "48px", height: "48px", objectFit: "cover" }}
-                                            className="border border-secondary"
+                                            className="ud-avatar-sm"
+                                            style={{width: "44px", height: "44px", objectFit: "cover"}}
                                         />
                                         <input
                                             ref={fileInputRef}
@@ -410,8 +391,8 @@ export default function UserDashboard() {
                                         />
                                         <Button
                                             type="button"
-                                            variant="secondary"
                                             size="sm"
+                                            className="ud-btn-muted px-3 py-1"
                                             onClick={() => fileInputRef.current?.click()}
                                         >
                                             Upload new
@@ -421,6 +402,7 @@ export default function UserDashboard() {
                                                 type="button"
                                                 variant="outline-danger"
                                                 size="sm"
+                                                className="text-white"
                                                 disabled={profileState.loading}
                                                 onClick={handleDeleteAvatar}
                                             >
@@ -431,20 +413,23 @@ export default function UserDashboard() {
                                 </Form.Group>
 
                                 <Form.Group controlId="accountBio" className="mb-4">
-                                    <Form.Label className="d-block mb-2">Bio</Form.Label>
+                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                        Bio
+                                    </Form.Label>
                                     <Form.Control
                                         as="textarea"
                                         rows={4}
                                         value={bio}
                                         onChange={(e) => setBio(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
+                                        className="app-input ud-muted-text"
                                     />
                                 </Form.Group>
 
                                 <div>
                                     <Button
                                         type="submit"
-                                        variant="primary"
+                                        size="sm"
+                                        className="ud-btn-muted px-4 py-2"
                                         disabled={profileState.loading}
                                     >
                                         {profileState.loading ? "Saving..." : "Save"}
@@ -456,41 +441,45 @@ export default function UserDashboard() {
 
                     {/* Tab: Credentials */}
                     {activeTab === "credentials" && (
-                        <div>
+                        <div className="pt-1 text-white">
                             {/* Change Username Section */}
-                            <h5 className="fw-bold mb-3">Change username</h5>
+                            <h5 className="fw-semibold mb-3 text-white">Change username</h5>
                             {usernameState.error && (
-                                <Alert variant="danger" className="py-2 small">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {usernameState.error}
                                 </Alert>
                             )}
                             {usernameState.success && (
-                                <Alert variant="success" className="py-2 small">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {usernameState.success}
                                 </Alert>
                             )}
 
                             <Form onSubmit={handleUsernameSubmit}>
                                 <Form.Group controlId="credUsername" className="mb-3">
-                                    <Form.Label className="d-block mb-1">Username</Form.Label>
+                                    <Form.Label className="d-block mb-1 small fw-semibold text-white">
+                                        Username
+                                    </Form.Label>
                                     <Form.Control
                                         type="text"
                                         value={newUsername}
                                         onChange={(e) => setNewUsername(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input ud-muted-text"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
 
-                                <Form.Group controlId="credUsernamePassword" className="mb-3">
-                                    <Form.Label className="d-block mb-1">Password</Form.Label>
+                                <Form.Group controlId="credUsernamePassword" className="mb-4">
+                                    <Form.Label className="d-block mb-1 small fw-semibold text-white">
+                                        Password
+                                    </Form.Label>
                                     <Form.Control
                                         type="password"
                                         value={usernamePassword}
                                         onChange={(e) => setUsernamePassword(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
@@ -498,7 +487,8 @@ export default function UserDashboard() {
                                 <div>
                                     <Button
                                         type="submit"
-                                        variant="primary"
+                                        size="sm"
+                                        className="ud-btn-muted px-4 py-2"
                                         disabled={usernameState.loading}
                                     >
                                         {usernameState.loading ? "Saving..." : "Save"}
@@ -506,54 +496,60 @@ export default function UserDashboard() {
                                 </div>
                             </Form>
 
-                            <hr className="my-4 border-secondary opacity-25" />
+                            <hr className="my-4 ud-divider"/>
 
                             {/* Change Password Section */}
-                            <h5 className="fw-bold mb-3">Change password</h5>
+                            <h5 className="fw-semibold mb-3 text-white">Change password</h5>
                             {passwordState.error && (
-                                <Alert variant="danger" className="py-2 small">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {passwordState.error}
                                 </Alert>
                             )}
                             {passwordState.success && (
-                                <Alert variant="success" className="py-2 small">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {passwordState.success}
                                 </Alert>
                             )}
 
                             <Form onSubmit={handlePasswordSubmit}>
                                 <Form.Group controlId="credOldPassword" className="mb-3">
-                                    <Form.Label className="d-block mb-1">Old password</Form.Label>
+                                    <Form.Label className="d-block mb-1 small fw-semibold text-white">
+                                        Old password
+                                    </Form.Label>
                                     <Form.Control
                                         type="password"
                                         value={currentPassword}
                                         onChange={(e) => setCurrentPassword(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
 
                                 <Form.Group controlId="credNewPassword" className="mb-3">
-                                    <Form.Label className="d-block mb-1">New password</Form.Label>
+                                    <Form.Label className="d-block mb-1 small fw-semibold text-white">
+                                        New password
+                                    </Form.Label>
                                     <Form.Control
                                         type="password"
                                         value={newPassword}
                                         onChange={(e) => setNewPassword(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
 
-                                <Form.Group controlId="credConfirmPassword" className="mb-3">
-                                    <Form.Label className="d-block mb-1">Confirm password</Form.Label>
+                                <Form.Group controlId="credConfirmPassword" className="mb-4">
+                                    <Form.Label className="d-block mb-1 small fw-semibold text-white">
+                                        Confirm password
+                                    </Form.Label>
                                     <Form.Control
                                         type="password"
                                         value={confirmNewPassword}
                                         onChange={(e) => setConfirmNewPassword(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
-                                        style={{ maxWidth: "420px" }}
+                                        className="app-input"
+                                        style={{maxWidth: "340px"}}
                                         required
                                     />
                                 </Form.Group>
@@ -561,7 +557,8 @@ export default function UserDashboard() {
                                 <div>
                                     <Button
                                         type="submit"
-                                        variant="primary"
+                                        size="sm"
+                                        className="ud-btn-muted px-4 py-2"
                                         disabled={passwordState.loading}
                                     >
                                         {passwordState.loading ? "Saving..." : "Save"}
@@ -569,29 +566,32 @@ export default function UserDashboard() {
                                 </div>
                             </Form>
 
-                            <hr className="my-4 border-secondary opacity-25" />
+                            <hr className="my-4 ud-divider"/>
 
                             {/* Recovery Code Section */}
-                            <h5 className="fw-bold mb-1">Recovery Code</h5>
-                            <p className="text-secondary small mb-3">
+                            <h5 className="fw-semibold mb-1 text-white">Recovery Code</h5>
+                            <p className="small mb-3 text-white">
                                 Generate a new one-time recovery code.
                             </p>
 
                             {recoveryState.error && (
-                                <Alert variant="danger" className="py-2 small">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {recoveryState.error}
                                 </Alert>
                             )}
 
                             {generatedCode && (
-                                <Alert variant="warning" className="py-2 mb-3">
+                                <Alert variant="warning" className="py-2 mb-3 text-dark">
                                     <div className="small fw-bold mb-1">
                                         Shown once — save it now:
                                     </div>
-                                    <div className="d-flex align-items-center justify-content-between bg-black p-2 rounded border border-warning" style={{ maxWidth: "420px" }}>
-                                        <code className="text-warning fs-6">{generatedCode}</code>
+                                    <div
+                                        className="d-flex align-items-center justify-content-between p-2 rounded ud-code-box"
+                                        style={{maxWidth: "340px"}}
+                                    >
+                                        <code className="text-white fs-6">{generatedCode}</code>
                                         <Button
-                                            variant="outline-warning"
+                                            variant="outline-light"
                                             size="sm"
                                             onClick={handleCopyCode}
                                         >
@@ -605,21 +605,21 @@ export default function UserDashboard() {
                                 onSubmit={handleRecoveryCodeSubmit}
                                 className="d-flex flex-column flex-sm-row gap-2 align-items-sm-end mb-4"
                             >
-                                <Form.Group controlId="recoveryPassword" style={{ maxWidth: "420px", flex: 1 }}>
-                                    <Form.Label className="text-secondary small mb-1">
+                                <Form.Group controlId="recoveryPassword" style={{maxWidth: "340px", flex: 1}}>
+                                    <Form.Label className="small mb-1 text-white">
                                         Confirm Password
                                     </Form.Label>
                                     <Form.Control
                                         type="password"
                                         value={recoveryPassword}
                                         onChange={(e) => setRecoveryPassword(e.target.value)}
-                                        className="bg-dark text-light border-secondary"
+                                        className="app-input"
                                         required
                                     />
                                 </Form.Group>
                                 <Button
                                     type="submit"
-                                    variant="outline-warning"
+                                    variant="outline-light"
                                     size="sm"
                                     style={{ height: "38px" }}
                                     disabled={recoveryState.loading}
@@ -628,19 +628,20 @@ export default function UserDashboard() {
                                 </Button>
                             </Form>
 
-                            <hr className="my-4 border-secondary opacity-25" />
+                            <hr className="my-4 ud-divider"/>
 
                             {/* Danger Zone Section */}
-                            <div className="p-3 rounded border border-danger bg-danger bg-opacity-10" style={{ maxWidth: "500px" }}>
-                                <h6 className="fw-bold text-danger d-flex align-items-center gap-2 mb-1">
+                            <div className="p-3 rounded ud-danger-zone" style={{maxWidth: "500px"}}>
+                                <h6 className="fw-bold text-white d-flex align-items-center gap-2 mb-1">
                                     <ExclamationTriangleFill /> Danger Zone
                                 </h6>
-                                <p className="text-secondary small mb-3">
+                                <p className="small mb-3 text-white">
                                     Permanently delete your account, videos, likes, and dance attempts.
                                 </p>
                                 <Button
                                     variant="danger"
                                     size="sm"
+                                    className="text-white"
                                     onClick={() => {
                                         setDeletePassword("");
                                         setDeleteState({ loading: false, error: "" });
@@ -652,61 +653,67 @@ export default function UserDashboard() {
                             </div>
                         </div>
                     )}
-                </Card.Body>
-            </Card>
+                </div>
+            </div>
 
             {/* Delete Account Modal */}
             <Modal
                 show={showDeleteModal}
                 onHide={() => setShowDeleteModal(false)}
                 centered
-                contentClassName="bg-dark text-light border-secondary"
+                contentClassName="text-white border-0 ud-modal-backdrop"
             >
-                <Modal.Header closeButton closeVariant="white" className="border-secondary">
-                    <Modal.Title className="fs-5 text-danger fw-bold">
-                        Delete Account Permanently
-                    </Modal.Title>
-                </Modal.Header>
-                <Form onSubmit={handleDeleteAccountSubmit}>
-                    <Modal.Body>
-                        <p className="small text-secondary">
-                            This cannot be undone and will delete all associated videos, likes, and dance attempts.
-                        </p>
-                        {deleteState.error && (
-                            <Alert variant="danger" className="py-2 small">
-                                {deleteState.error}
-                            </Alert>
-                        )}
-                        <Form.Group controlId="deleteAccountPassword">
-                            <Form.Label className="small">Confirm your password</Form.Label>
-                            <Form.Control
-                                type="password"
-                                value={deletePassword}
-                                onChange={(e) => setDeletePassword(e.target.value)}
-                                className="bg-black text-light border-secondary"
-                                required
-                            />
-                        </Form.Group>
-                    </Modal.Body>
-                    <Modal.Footer className="border-secondary">
-                        <Button
-                            variant="outline-secondary"
-                            size="sm"
-                            onClick={() => setShowDeleteModal(false)}
-                            disabled={deleteState.loading}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="danger"
-                            size="sm"
-                            disabled={deleteState.loading}
-                        >
-                            {deleteState.loading ? "Deleting..." : "Permanently Delete"}
-                        </Button>
-                    </Modal.Footer>
-                </Form>
+                <div className="ud-container">
+                    <Modal.Header closeButton closeVariant="white" className="ud-divider border-top-0">
+                        <Modal.Title className="fs-5 text-white fw-bold">
+                            Delete Account Permanently
+                        </Modal.Title>
+                    </Modal.Header>
+                    <Form onSubmit={handleDeleteAccountSubmit}>
+                        <Modal.Body>
+                            <p className="small text-white">
+                                This cannot be undone and will delete all associated videos, likes, and dance attempts.
+                            </p>
+                            {deleteState.error && (
+                                <Alert variant="danger" className="py-2 small text-white">
+                                    {deleteState.error}
+                                </Alert>
+                            )}
+                            <Form.Group controlId="deleteAccountPassword">
+                                <Form.Label className="small text-white">
+                                    Confirm your password
+                                </Form.Label>
+                                <Form.Control
+                                    type="password"
+                                    value={deletePassword}
+                                    onChange={(e) => setDeletePassword(e.target.value)}
+                                    className="app-input"
+                                    required
+                                />
+                            </Form.Group>
+                        </Modal.Body>
+                        <Modal.Footer className="ud-divider border-bottom-0">
+                            <Button
+                                type="button"
+                                size="sm"
+                                className="ud-btn-muted"
+                                onClick={() => setShowDeleteModal(false)}
+                                disabled={deleteState.loading}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="danger"
+                                size="sm"
+                                className="text-white"
+                                disabled={deleteState.loading}
+                            >
+                                {deleteState.loading ? "Deleting..." : "Permanently Delete"}
+                            </Button>
+                        </Modal.Footer>
+                    </Form>
+                </div>
             </Modal>
         </>
     );

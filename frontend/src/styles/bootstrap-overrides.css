@@ -1,0 +1,116 @@
+.nav-tabs {
+    --bs-nav-tabs-border-color: var(--purple-4);
+    --bs-nav-tabs-link-hover-border-color: var(--purple-3) var(--purple-3) transparent;
+    --bs-nav-tabs-link-active-color: var(--purple-1);
+    --bs-nav-tabs-link-active-bg: var(--purple-6);
+    --bs-nav-tabs-link-active-border-color: var(--purple-6);
+    border-bottom: 1px solid var(--purple-4);
+}
+
+.nav-tabs .nav-link {
+    --bs-nav-link-hover-color: var(--purple-5);
+    --bs-nav-link-active-color: var(--purple-1);
+    --bs-nav-link-active-bg: var(--purple-6);
+    color: var(--purple-6);
+    background-color: transparent;
+}
+
+.nav-tabs .nav-link:hover,
+.nav-tabs .nav-link:focus {
+    color: var(--purple-5);
+}
+
+.nav-tabs .nav-link.active,
+.nav-tabs .nav-item.show .nav-link {
+    color: var(--purple-1);
+    background-color: var(--purple-6);
+    border-color: var(--purple-6);
+}
+
+.navbar {
+    --bs-navbar-color: var(--white);
+    --bs-navbar-hover-color: var(--purple-5);
+    --bs-navbar-active-color: var(--yellow-3);
+    --bs-navbar-brand-color: var(--white);
+    --bs-navbar-brand-hover-color: var(--yellow-3);
+    --bs-navbar-toggler-border-color: var(--purple-4);
+    background-color: var(--purple-2);
+    border-bottom: 1px solid var(--purple-4);
+    height: var(--topbar-height);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1030;
+}
+
+.navbar .nav-link {
+    color: var(--bs-navbar-color);
+}
+
+.navbar .nav-link:hover,
+.navbar .nav-link:focus {
+    color: var(--bs-navbar-hover-color);
+}
+
+.navbar .nav-link.active,
+.navbar .nav-link.show,
+.navbar .navbar-nav .show > .nav-link {
+    color: var(--bs-navbar-active-color);
+}
+
+.btn {
+    --bs-btn-border-radius: 8px;
+    --bs-btn-focus-box-shadow: 0 0 0 0.2rem rgba(209, 178, 224, 0.25);
+}
+
+.btn-primary {
+    --bs-btn-color: var(--white);
+    --bs-btn-bg: var(--purple-5);
+    --bs-btn-border-color: var(--purple-5);
+    --bs-btn-hover-color: var(--black);
+    --bs-btn-hover-bg: var(--purple-6);
+    --bs-btn-hover-border-color: var(--purple-6);
+    --bs-btn-active-color: var(--black);
+    --bs-btn-active-bg: var(--purple-6);
+    --bs-btn-active-border-color: var(--purple-6);
+    --bs-btn-disabled-color: var(--purple-5);
+    --bs-btn-disabled-bg: var(--purple-2);
+    --bs-btn-disabled-border-color: var(--purple-2);
+}
+
+.btn-secondary {
+    --bs-btn-color: var(--purple-6);
+    --bs-btn-bg: var(--purple-3);
+    --bs-btn-border-color: var(--purple-4);
+    --bs-btn-hover-color: var(--yellow-3);
+    --bs-btn-hover-bg: var(--purple-4);
+    --bs-btn-hover-border-color: var(--purple-5);
+    --bs-btn-active-color: var(--yellow-3);
+    --bs-btn-active-bg: var(--purple-4);
+    --bs-btn-active-border-color: var(--purple-5);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--purple-6);
+    --bs-btn-border-color: var(--purple-4);
+    --bs-btn-hover-color: var(--black);
+    --bs-btn-hover-bg: var(--purple-6);
+    --bs-btn-hover-border-color: var(--purple-6);
+    --bs-btn-active-color: var(--black);
+    --bs-btn-active-bg: var(--yellow-3);
+    --bs-btn-active-border-color: var(--yellow-3);
+    --bs-btn-disabled-color: var(--purple-5);
+    --bs-btn-disabled-border-color: var(--purple-2);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--purple-5);
+    --bs-btn-border-color: var(--purple-3);
+    --bs-btn-hover-color: var(--yellow-3);
+    --bs-btn-hover-bg: var(--purple-3);
+    --bs-btn-hover-border-color: var(--purple-4);
+    --bs-btn-active-color: var(--yellow-3);
+    --bs-btn-active-bg: var(--purple-4);
+    --bs-btn-active-border-color: var(--purple-5);
+}

@@ -1,0 +1,95 @@
+.editor-modal-box {
+    max-width: 960px;
+}
+
+.editor-modal-content {
+    background-color: var(--black) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-radius: 14px !important;
+    color: var(--white);
+}
+
+.editor-modal-header {
+    border-bottom: 1px solid var(--purple-2) !important;
+}
+
+.editor-left-col {
+    border-right: 1px solid var(--purple-2);
+}
+
+.editor-left-scroll {
+    max-height: 460px;
+    overflow-y: auto;
+    padding-right: 0.5rem;
+}
+
+.editor-left-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.editor-left-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.editor-left-scroll::-webkit-scrollbar-thumb {
+    background: var(--purple-2);
+    border-radius: 999px;
+}
+
+.editor-thumbnail-wrapper {
+    position: relative;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: #1e1826;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.editor-thumbnail-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: filter 0.2s ease;
+}
+
+.editor-thumbnail-wrapper:hover .editor-thumbnail-img {
+    filter: brightness(0.65);
+}
+
+.editor-thumbnail-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 11, 20, 0.35);
+    color: #ffffff;
+    transition: background-color 0.2s ease;
+}
+
+.editor-thumbnail-wrapper:hover .editor-thumbnail-overlay {
+    background: rgba(15, 11, 20, 0.55);
+}
+
+.editor-primary-btn {
+    background-color: #775f8c !important;
+    border-color: #775f8c !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    padding: 0.55rem 1.4rem !important;
+}
+
+.editor-primary-btn:hover:not(:disabled) {
+    background-color: #886e9f !important;
+    border-color: #886e9f !important;
+}
+
+.editor-primary-btn:disabled {
+    opacity: 0.5;
+}
+
+.thumbnail-subtitle {
+    color: var(--purple-6);
+}

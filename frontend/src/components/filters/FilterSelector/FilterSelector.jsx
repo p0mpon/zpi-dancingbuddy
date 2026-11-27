@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { Button, Dropdown, FormCheck } from "react-bootstrap";
 import { Filter } from "react-bootstrap-icons";
-import useVideoListParams from "../../hooks/useVideoListParams";
-import {FILTER_GROUPS} from "../../config/filters";
+import useVideoListParams from "../../../hooks/useVideoListParams";
+import {FILTER_GROUPS} from "../../../config/filters";
+import './FilterSelector.css'
 
 function normalizeOptions(options = []) {
     return options.map((opt) =>
@@ -12,7 +13,7 @@ function normalizeOptions(options = []) {
     );
 }
 
-export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabel = null,}) {
+export default function FilterSelector({filterGroups = FILTER_GROUPS}) {
     const { activeFilters, toggleFilter, clearFilters } = useVideoListParams();
 
     const normalizedGroups = useMemo(
@@ -43,19 +44,18 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabe
     return (
         <Dropdown autoClose="outside">
             <Dropdown.Toggle
-                variant="outline-secondary"
+                as="button"
+                className="filter-toggle dropdown-toggle"
                 id="multi-filter-dropdown"
-                className="text-light d-flex align-items-center gap-1"
             >
-                <Filter size={14} />
-                {buttonLabel && <span>{buttonLabel}</span>}
+                <Filter size={20} />
                 {totalActiveCount > 0 && (
-                    <span className="badge bg-primary ms-1">{totalActiveCount}</span>
+                    <span className="badge rounded-pill filter-badge">{totalActiveCount}</span>
                 )}
             </Dropdown.Toggle>
 
             <Dropdown.Menu
-                className="bg-dark border-secondary p-3 shadow"
+                className="filter-menu p-3 shadow"
                 style={{ minWidth: `${Math.max(normalizedGroups.length * 190, 220)}px` }}
             >
                 <div className="d-flex justify-content-between align-items-center text-light small pb-2 mb-2 border-bottom border-secondary">
@@ -85,7 +85,7 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabe
                                 className="d-flex flex-column"
                                 style={{ minWidth: "160px" }}
                             >
-                                <div className="d-flex justify-content-between align-items-center text-secondary small fw-semibold mb-1 px-1">
+                                <div className="d-flex justify-content-between align-items-center small fw-semibold mb-1 px-1">
                                     <span>{group.label}</span>
                                     {hasGroupSelection && (
                                         <button
@@ -107,7 +107,7 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabe
                                         return (
                                             <div
                                                 key={option.key}
-                                                className="dropdown-item text-light bg-transparent px-2 py-1 rounded"
+                                                className="dropdown-item filter-item bg-transparent px-2 py-1 rounded"
                                                 style={{ cursor: "pointer" }}
                                                 onClick={(e) => {
                                                     e.stopPropagation();

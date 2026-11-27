@@ -1,0 +1,24 @@
+:root {
+    --black: #151515;
+    --green-dark: #153D43;
+    --green-light: #448C97;
+    --red: #B95050;
+    --purple-1: #251B2D;
+    --purple-2: #44314D;
+    --purple-3: #462559;
+    --purple-4: #59366A;
+    --purple-5: #665071;
+    --purple-6: #D1B2E0;
+    --purple-7: #2E024E;
+    --yellow-1: #433B12;
+    --yellow-2: #9E8F43;
+    --yellow-3: #FFD300;
+    --gray-light: #D1D5DB;
+    --white: #FDFDFD;
+
+    --hover-surface: color-mix(in srgb, var(--purple-2) 45%, transparent);
+    --hover-surface-strong: color-mix(in srgb, var(--purple-4) 55%, transparent);
+    --hover-border: color-mix(in srgb, var(--purple-6) 60%, transparent);
+    --hover-accent-bg: var(--purple-5);
+    --hover-accent-text: var(--purple-6);
+}
