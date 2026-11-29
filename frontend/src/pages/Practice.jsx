@@ -1,12 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Button, Spinner, Modal } from 'react-bootstrap';
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import CameraRecorder from '../components/CameraHandlers/CameraRecorder';
-import {
-    postDanceAttempt,
-    getVideoAnalysis,
-    getDanceAttemptStatus
-} from "../api/calls";
+import { postDanceAttempt, getVideoAnalysis, getDanceAttemptStatus } from "../api/calls";
 import { compareLiveFrames } from '../components/CameraHandlers/LiveScoring';
 import {VIDEO_FETCH_CONFIGS} from "../config/video_fetch_config";
 
@@ -14,16 +10,17 @@ import {VIDEO_FETCH_CONFIGS} from "../config/video_fetch_config";
 const FEEDBACK_COOLDOWN_MS = 800;
 
 export default function Practice() {
+    const { id } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    
+
     const config = VIDEO_FETCH_CONFIGS[location.state?.mode] || VIDEO_FETCH_CONFIGS.general;
     const {getVideoDetails, getFullVideo} = config;
 
     const referenceVideoRef = useRef(null);
     const cameraRecorderRef = useRef(null);
     const feedbackOverlayRef = useRef(null);
-    const localVideoUrlRef = useRef(null);
+    const hasStartedRecordingRef = useRef(false);
 
     // Sliding window buffer refs
     const liveFrameBufferRef = useRef([]);
@@ -35,7 +32,7 @@ export default function Practice() {
     const feedbackCooldownRef = useRef(false);
     const feedbackTimeoutRef = useRef(null);
 
-    // Debug Tracker (Invisible to user, highly useful for your next branch)
+    // Debug Tracker
     const debugLossAccumulatorRef = useRef({ angle: 0, velocity: 0, acceleration: 0, hipHeight: 0, hipRotation: 0 });
 
     const [isCameraReady, setIsCameraReady] = useState(false);
@@ -47,38 +44,27 @@ export default function Practice() {
     const [countdown, setCountdown] = useState(3);
 
     const [referenceAnalysis, setReferenceAnalysis] = useState(null);
-    const [taskId, setTaskId] = useState(null);
+    const [pendingAttemptId, setPendingAttemptId] = useState(null);
 
     const [currentVideo, setCurrentVideo] = useState(location.state?.currentVideo || null);
+    const videoId = currentVideo?.id || (id ? Number(id) : null);
 
     useEffect(() => {
         practiceStateRef.current = practiceState;
     }, [practiceState]);
 
     useEffect(() => {
-        if (!currentVideo?.id) return;
+        if (!videoId) return;
         let isSubscribed = true;
         let timeoutId;
-
-        const loadVideoAndCheckStatus = async () => {
-            try {
-                const fullVideo = await getFullVideo(currentVideo.id);
-                if (!isSubscribed) return;
-
-                setCurrentVideo(fullVideo);
-                await evaluateStatus(fullVideo.analysis_status);
-            } catch (err) {
-                console.error("Failed to load full video", err);
-                if (isSubscribed) setStatusError("Failed to load video file.");
-            }
-        };
+        let createdBlobUrl = null;
 
         const evaluateStatus = async (status) => {
             const currentStatus = status?.toLowerCase();
 
             if (currentStatus === 'done') {
                 try {
-                    const data = await getVideoAnalysis(currentVideo.id);
+                    const data = await getVideoAnalysis(videoId);
                     if (isSubscribed) setReferenceAnalysis(data);
                 } catch (err) {
                     console.error("Failed to load reference analysis", err);
@@ -93,7 +79,7 @@ export default function Practice() {
 
         const pollStatus = async () => {
             try {
-                const videoDetails = await getVideoDetails(currentVideo.id);
+                const videoDetails = await getVideoDetails(videoId);
                 if (!isSubscribed) return;
 
                 await evaluateStatus(videoDetails.analysis_status);
@@ -103,55 +89,118 @@ export default function Practice() {
             }
         };
 
+        const loadVideoAndCheckStatus = async () => {
+            try {
+                const fullVideo = await getFullVideo(videoId);
+                if (!isSubscribed) {
+                    if (fullVideo?.file?.startsWith('blob:')) URL.revokeObjectURL(fullVideo.file);
+                    return;
+                }
+
+                createdBlobUrl = fullVideo?.file?.startsWith('blob:') ? fullVideo.file : null;
+                setCurrentVideo(fullVideo);
+                await evaluateStatus(fullVideo.analysis_status);
+            } catch (err) {
+                console.error("Failed to load full video", err);
+                if (isSubscribed) setStatusError("Failed to load video file.");
+            }
+        };
+
         loadVideoAndCheckStatus();
 
         return () => {
             isSubscribed = false;
             if (timeoutId) clearTimeout(timeoutId);
+            if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
         };
-    }, [currentVideo?.id]);
+    }, [videoId]);
+
+    const resetReferenceVideo = useCallback(() => {
+        hasStartedRecordingRef.current = false;
+        if (referenceVideoRef.current) {
+            referenceVideoRef.current.pause();
+            referenceVideoRef.current.currentTime = 0;
+        }
+    }, []);
 
     useEffect(() => {
-        let timer;
-        if (practiceState === 'countdown' && countdown > 0) {
-            timer = setTimeout(() => setCountdown(c => c - 1), 1000);
-        } else if (practiceState === 'countdown' && countdown === 0) {
+        if (practiceState !== 'countdown') return;
+
+        if (countdown > 0) {
+            const timer = setTimeout(() => setCountdown(c => c - 1), 1000);
+            return () => clearTimeout(timer);
+        }
+
+        const videoEl = referenceVideoRef.current;
+        if (!videoEl) return;
+
+        let cancelled = false;
+        const beginRecordingOnPlay = () => {
+            if (cancelled || hasStartedRecordingRef.current) return;
+            hasStartedRecordingRef.current = true;
+            practiceStateRef.current = 'recording';
             setState('recording');
-            if (cameraRecorderRef.current) cameraRecorderRef.current.startRecording();
-            if (referenceVideoRef.current) referenceVideoRef.current.play();
-        }
-        return () => clearTimeout(timer);
-    }, [practiceState, countdown]);
+            cameraRecorderRef.current?.startRecording();
+        };
+
+        videoEl.addEventListener('playing', beginRecordingOnPlay, { once: true });
+        videoEl.currentTime = 0;
+        videoEl.play().catch((err) => {
+            if (cancelled) return;
+            videoEl.removeEventListener('playing', beginRecordingOnPlay);
+            console.error("Failed to play reference video:", err);
+            setStatusError("Failed to start reference video playback. Please try again.");
+            resetReferenceVideo();
+            setState('idle');
+        });
+
+        return () => {
+            cancelled = true;
+            videoEl.removeEventListener('playing', beginRecordingOnPlay);
+        };
+    }, [practiceState, countdown, resetReferenceVideo]);
 
     useEffect(() => {
-        let pollInterval;
-        if (practiceState === 'processing' && taskId) {
-            pollInterval = setInterval(async () => {
-                try {
-                    const result = await getDanceAttemptStatus(taskId);
-                    if (result && result.status === 'completed') {
-                        clearInterval(pollInterval);
-                        navigate(`/score/${result.data.attempt_id}`, {
-                            state: {
-                                scoreData: result.data,
-                                localVideoUrl: localVideoUrlRef.current,
-                                instructorVideoUrl: currentVideo.file,
-                            }
-                        });
-                    } else if (result && result.status === 'failed') {
-                        clearInterval(pollInterval);
-                        console.error("Backend processing failed");
-                        setState('idle');
-                    }
-                } catch (error) {
-                    console.error("Error polling score:", error);
+        if (practiceState !== 'processing' || !pendingAttemptId) return;
+
+        let isCancelled = false;
+        let pollInterval = null;
+
+        const checkStatus = async () => {
+            try {
+                const result = await getDanceAttemptStatus(pendingAttemptId);
+                if (isCancelled) return;
+
+                const status = result?.status?.toLowerCase();
+                if (status === 'done') {
+                    clearInterval(pollInterval);
+                    navigate(`/score/${pendingAttemptId}`);
+                } else if (status === 'failed') {
+                    clearInterval(pollInterval);
+                    console.error("Backend processing failed");
+                    setStatusError("Dance analysis failed on the server. Please try again.");
+                    setPendingAttemptId(null);
+                    resetReferenceVideo();
+                    setState('idle');
                 }
-            }, 2000);
-        }
-        return () => { if (pollInterval) clearInterval(pollInterval); };
-    }, [practiceState, taskId, navigate]);
+            } catch (error) {
+                console.error("Error polling score:", error);
+            }
+        };
+
+        checkStatus();
+        pollInterval = setInterval(checkStatus, 1500);
+
+        return () => {
+            isCancelled = true;
+            if (pollInterval) clearInterval(pollInterval);
+        };
+    }, [practiceState, pendingAttemptId, navigate, resetReferenceVideo]);
 
     const handleStartPractice = () => {
+        setStatusError(null);
+        setPendingAttemptId(null);
+        resetReferenceVideo();
         setCountdown(3);
         setState('positioning');
         liveFrameBufferRef.current = [];
@@ -261,13 +310,14 @@ export default function Practice() {
     }, [referenceAnalysis]);
 
     const handleReferenceVideoEnded = () => {
+        if (practiceStateRef.current !== 'recording') return;
         setState('processing');
         if (cameraRecorderRef.current) cameraRecorderRef.current.stopRecording();
         if (feedbackOverlayRef.current) feedbackOverlayRef.current.innerText = "";
     };
 
     const handleRecordingSubmission = useCallback(async ({ frames, videoBlob }) => {
-        if (!currentVideo?.id) return;
+        if (!videoId) return;
 
         const losses = debugLossAccumulatorRef.current;
         console.log("========== LIVE SCORING DEBUG REPORT ==========");
@@ -277,36 +327,49 @@ export default function Practice() {
             const maxLossParam = Object.keys(losses).reduce((a, b) => losses[a] > losses[b] ? a : b);
             console.log(`❌ BIGGEST SCORE KILLER: ${maxLossParam.toUpperCase()} (Total points lost: ${losses[maxLossParam].toFixed(2)})`);
         }
-        console.log("===============================================");
+        console.log("================================================");
 
         try {
-            localVideoUrlRef.current = URL.createObjectURL(videoBlob);
-            const response = await postDanceAttempt(currentVideo.id, frames, videoBlob);
-            if (response.task_id) {
-                setTaskId(response.task_id);
+            const response = await postDanceAttempt(videoId, frames, videoBlob);
+            const attemptStatus = response?.status?.toLowerCase();
+
+            if (attemptStatus === 'done') {
+                navigate(`/score/${response.id}`);
+            } else if (attemptStatus === 'failed') {
+                setStatusError("Dance analysis failed on the server. Please try again.");
+                resetReferenceVideo();
+                setState('idle');
+            } else if (response?.id) {
+                setPendingAttemptId(response.id);
             } else {
-                navigate(`/score/${response.id}`, {
-                    state: {
-                        scoreData: response,
-                        localVideoUrl: localVideoUrlRef.current,
-                        instructorVideoUrl: currentVideo.file,
-                    }
-                });
+                throw new Error("Unexpected response when submitting dance attempt.");
             }
         } catch (error) {
             console.error("Failed to submit practice attempt:", error);
+            const detail = error.response?.data?.detail;
+            setStatusError(detail || "Failed to submit your practice attempt. Please try again.");
+            resetReferenceVideo();
             setState('idle');
         }
-    }, [currentVideo?.id, navigate]);
+    }, [videoId, navigate, resetReferenceVideo]);
 
-    if (!currentVideo) return <div className="p-5 text-danger">Video not found!</div>;
+    if (!videoId) return <div className="p-5 text-danger">Video not found!</div>;
+    if (!currentVideo && statusError) return <div className="p-5 text-danger">{statusError}</div>;
+    if (!currentVideo) {
+        return (
+            <div className="vh-100 bg-black d-flex justify-content-center align-items-center">
+                <Spinner animation="border" variant="primary" />
+            </div>
+        );
+    }
 
     return (
         <div className="position-relative w-100 bg-black overflow-hidden rounded-bottom-4" style={{ height: '100vh' }}>
             <video
                 ref={referenceVideoRef}
                 src={currentVideo.file}
-                poster={currentVideo.thumbnail}
+                poster={currentVideo.thumbnail || currentVideo.thumbnail_url}
+                preload="auto"
                 className="w-100 h-100 object-fit-contain"
                 onEnded={handleReferenceVideoEnded}
                 playsInline
@@ -379,7 +442,7 @@ export default function Practice() {
                         size="lg"
                         className="px-5 rounded-pill shadow-sm"
                         onClick={handleStartPractice}
-                        disabled={!isCameraReady || !referenceAnalysis || statusError}
+                        disabled={!isCameraReady || !referenceAnalysis}
                     >
                         {cameraError ? (
                             <span className="text-danger">Camera unavailable. Check permissions.</span>

@@ -1,7 +1,62 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useLocation, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Spinner, Button, Badge } from 'react-bootstrap';
-import { getPastDanceAttempt, getDanceAttemptStream, getVideoStream } from '../api/calls';
+import {
+    getPastDanceAttempt,
+    getDanceAttemptStreamUrl,
+    getVideoStreamUrl,
+} from '../api/calls';
+
+const ANALYSIS_POLL_INTERVAL_MS = 1500;
+const NORMALIZATION_POLL_INTERVAL_MS = 1500;
+const MAX_NORMALIZATION_POLLS = 20;
+const MAX_VIDEO_RETRIES = 2;
+
+const sleep = (ms, signal) =>
+    new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(new DOMException('Aborted', 'AbortError'));
+            return;
+        }
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        const onAbort = () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
+
+const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
+    if (outerSignal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const controller = new AbortController();
+    const onOuterAbort = () => controller.abort();
+    outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+
+    try {
+        const response = await fetch(streamUrl, {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: controller.signal,
+        });
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        const status = response.status;
+        const ok = response.ok;
+        controller.abort();
+        return {
+            ok,
+            status,
+            isMp4: contentType.includes('video/mp4'),
+        };
+    } finally {
+        outerSignal?.removeEventListener('abort', onOuterAbort);
+    }
+};
 
 // Extract the instructor video identifier across possible attempt payload shapes
 const extractRefVideoId = (payload) =>
@@ -41,9 +96,18 @@ const getScoredFrames = (data) => {
         .sort((a, b) => a.timestamp_sec - b.timestamp_sec);
 };
 
-const waitForSeeked = (videoEl, timeoutMs = 400) =>
+const isAtVideoEnd = (videoEl) =>
+    Boolean(
+        videoEl &&
+        (videoEl.ended ||
+            (Number.isFinite(videoEl.duration) &&
+                videoEl.duration > 0 &&
+                videoEl.currentTime >= videoEl.duration - 0.05))
+    );
+
+const waitForSeeked = (videoEl, timeoutMs = 1500) =>
     new Promise((resolve) => {
-        if (!videoEl) return resolve();
+        if (!videoEl || videoEl.readyState < 1) return resolve();
 
         let done = false;
         const finish = () => {
@@ -95,7 +159,6 @@ function ScoreDeltaBadge({ delta }) {
 
 export default function Score() {
     const { attemptId } = useParams();
-    const location = useLocation();
     const navigate = useNavigate();
 
     const [scoreData, setScoreData] = useState(null);
@@ -103,57 +166,132 @@ export default function Score() {
     const [instructorVideoUrl, setInstructorVideoUrl] = useState(null);
 
     const [isLoading, setIsLoading] = useState(true);
+    const [isNormalizingVideo, setIsNormalizingVideo] = useState(false);
+    const [userVideoError, setUserVideoError] = useState(false);
+    const [instructorVideoError, setInstructorVideoError] = useState(false);
     const [error, setError] = useState(null);
     const [currentTime, setCurrentTime] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
 
     const userVideoRef = useRef(null);
     const instructorVideoRef = useRef(null);
+    const userRetryCountRef = useRef(0);
+    const retryTimeoutRef = useRef(null);
 
     useEffect(() => {
+        if (!attemptId) {
+            setError('Invalid attempt ID.');
+            setIsLoading(false);
+            return;
+        }
+
+        const abortController = new AbortController();
         let isMounted = true;
-        let createdUserBlobUrl = null;
-        let createdInstructorBlobUrl = null;
+
+        setIsLoading(true);
+        setError(null);
+        setUserVideoUrl(null);
+        setInstructorVideoUrl(null);
+        setIsNormalizingVideo(false);
+        setUserVideoError(false);
+        setInstructorVideoError(false);
+        setIsPlaying(false);
+        setCurrentTime(0);
+        userRetryCountRef.current = 0;
+
+        const waitForNormalizedStream = async (streamUrl) => {
+            try {
+                for (let attempt = 0; attempt <= MAX_NORMALIZATION_POLLS; attempt++) {
+                    if (!isMounted || abortController.signal.aborted) return;
+
+                    const check = await checkAttemptStreamReady(streamUrl, abortController.signal);
+                    if (!isMounted || abortController.signal.aborted) return;
+
+                    if (check.status === 404) {
+                        setUserVideoUrl(null);
+                        setIsNormalizingVideo(false);
+                        return;
+                    }
+
+                    if (!check.ok) {
+                        // Fall back to direct URL if header probe got an unexpected HTTP error
+                        setUserVideoUrl(streamUrl);
+                        setIsNormalizingVideo(false);
+                        return;
+                    }
+
+                    if (check.isMp4) {
+                        setUserVideoUrl(attempt > 0 ? `${streamUrl}?t=${Date.now()}` : streamUrl);
+                        setIsNormalizingVideo(false);
+                        return;
+                    }
+
+                    // Backend is still normalizing raw recording into MP4
+                    if (attempt === 0) {
+                        setIsNormalizingVideo(true);
+                    }
+
+                    if (attempt < MAX_NORMALIZATION_POLLS) {
+                        await sleep(NORMALIZATION_POLL_INTERVAL_MS, abortController.signal);
+                    }
+                }
+
+                // Fallback if normalization timed out or failed on the backend
+                if (isMounted) {
+                    setUserVideoUrl(streamUrl);
+                    setIsNormalizingVideo(false);
+                }
+            } catch (err) {
+                if (err?.name === 'AbortError' || !isMounted) return;
+                console.warn('Could not probe attempt stream readiness, falling back to direct stream:', err);
+                if (isMounted) {
+                    setUserVideoUrl(streamUrl);
+                    setIsNormalizingVideo(false);
+                }
+            }
+        };
 
         const initializeData = async () => {
             try {
-                const fetchedAttempt = attemptId ? await getPastDanceAttempt(attemptId) : null;
-                const data = fetchedAttempt
-                    ? { ...location.state?.scoreData, ...fetchedAttempt }
-                    : location.state?.scoreData || null;
-
-                let localVid = location.state?.localVideoUrl?.startsWith('blob:')
-                    ? location.state.localVideoUrl
-                    : null;
-
-                if (!localVid && attemptId) {
-                    createdUserBlobUrl = await getDanceAttemptStream(attemptId);
-                    localVid = createdUserBlobUrl;
+                let fetchedAttempt = await getPastDanceAttempt(attemptId);
+                while (
+                    isMounted &&
+                    !abortController.signal.aborted &&
+                    (fetchedAttempt?.status === 'pending' || fetchedAttempt?.status === 'processing')
+                ) {
+                    await sleep(ANALYSIS_POLL_INTERVAL_MS, abortController.signal);
+                    fetchedAttempt = await getPastDanceAttempt(attemptId);
                 }
 
-                let refVid = location.state?.instructorVideoUrl?.startsWith('blob:')
-                    ? location.state.instructorVideoUrl
-                    : null;
-                const refVideoId = extractRefVideoId(data);
+                if (!isMounted || abortController.signal.aborted) return;
 
-                if (!refVid && refVideoId) {
-                    createdInstructorBlobUrl = await getVideoStream(refVideoId);
-                    refVid = createdInstructorBlobUrl;
-                }
-
-                if (isMounted) {
-                    setScoreData(data);
-                    setUserVideoUrl(localVid || null);
-                    setInstructorVideoUrl(refVid || null);
+                if (!fetchedAttempt) {
+                    setError('Dance attempt not found.');
                     setIsLoading(false);
+                    return;
+                }
+
+                if (fetchedAttempt.status === 'failed') {
+                    setError('Dance attempt analysis failed.');
+                    setIsLoading(false);
+                    return;
+                }
+
+                const refVideoId = extractRefVideoId(fetchedAttempt);
+                setScoreData(fetchedAttempt);
+                setInstructorVideoUrl(refVideoId ? getVideoStreamUrl(refVideoId) : null);
+                setIsLoading(false);
+
+                if (fetchedAttempt.recording_url) {
+                    const streamUrl = getDanceAttemptStreamUrl(attemptId);
+                    await waitForNormalizedStream(streamUrl);
                 } else {
-                    if (createdUserBlobUrl) URL.revokeObjectURL(createdUserBlobUrl);
-                    if (createdInstructorBlobUrl) URL.revokeObjectURL(createdInstructorBlobUrl);
+                    setUserVideoUrl(null);
+                    setIsNormalizingVideo(false);
                 }
             } catch (err) {
+                if (err?.name === 'AbortError' || !isMounted) return;
                 console.error(err);
-                if (createdUserBlobUrl) URL.revokeObjectURL(createdUserBlobUrl);
-                if (createdInstructorBlobUrl) URL.revokeObjectURL(createdInstructorBlobUrl);
                 if (isMounted) {
                     setError('Failed to load score data.');
                     setIsLoading(false);
@@ -165,55 +303,69 @@ export default function Score() {
 
         return () => {
             isMounted = false;
-            if (createdUserBlobUrl) URL.revokeObjectURL(createdUserBlobUrl);
-            if (createdInstructorBlobUrl) URL.revokeObjectURL(createdInstructorBlobUrl);
+            abortController.abort();
+            if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
         };
-    }, [attemptId, location.state]);
+    }, [attemptId]);
+
+    const handleUserVideoError = useCallback(() => {
+        if (!attemptId) return;
+        if (userRetryCountRef.current < MAX_VIDEO_RETRIES) {
+            userRetryCountRef.current += 1;
+            const streamUrl = getDanceAttemptStreamUrl(attemptId);
+            if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
+            retryTimeoutRef.current = setTimeout(() => {
+                setUserVideoError(false);
+                setUserVideoUrl(`${streamUrl}?t=${Date.now()}`);
+            }, 1000);
+        } else {
+            setUserVideoError(true);
+            setIsPlaying(false);
+        }
+    }, [attemptId]);
+
+    const handleRetryUserVideo = useCallback(() => {
+        if (!attemptId) return;
+        userRetryCountRef.current = 0;
+        setUserVideoError(false);
+        setUserVideoUrl(`${getDanceAttemptStreamUrl(attemptId)}?t=${Date.now()}`);
+    }, [attemptId]);
 
     const handleTimeUpdate = () => {
-        if (userVideoRef.current && isPlaying) {
-            setCurrentTime(userVideoRef.current.currentTime);
+        const activeVid = userVideoRef.current || instructorVideoRef.current;
+        if (activeVid && isPlaying) {
+            setCurrentTime(activeVid.currentTime);
         }
     };
 
     const handleVideoEnded = () => {
+        userVideoRef.current?.pause();
+        instructorVideoRef.current?.pause();
         setIsPlaying(false);
     };
 
-    const togglePlayPause = () => {
-        if (!userVideoRef.current) return;
-
-        if (isPlaying) {
-            userVideoRef.current.pause();
-            instructorVideoRef.current?.pause();
-            setIsPlaying(false);
-        } else {
-            userVideoRef.current.play();
-            instructorVideoRef.current?.play();
-            setIsPlaying(true);
-        }
-    };
-
     const seekVideosToTime = async (newTime) => {
-        if (!userVideoRef.current) return;
-
         const userVid = userVideoRef.current;
         const refVid = instructorVideoRef.current;
+        if (!userVid && !refVid) return;
 
-        // Recorded blobs can report non-finite durations, so fall back to the reference video duration
-        const userDur = userVid.duration;
-        const refDur = refVid?.duration || 0;
-        const duration = Number.isFinite(userDur) && userDur > 0 ? userDur : refDur;
+        const userDur = userVid?.duration;
+        const refDur = refVid?.duration;
+        const validUserDur = Number.isFinite(userDur) && userDur > 0 ? userDur : 0;
+        const validRefDur = Number.isFinite(refDur) && refDur > 0 ? refDur : 0;
+        const duration = validUserDur && validRefDur
+            ? Math.min(validUserDur, validRefDur)
+            : (validUserDur || validRefDur);
         const safeTime = duration > 0 ? Math.max(0, Math.min(newTime, duration)) : Math.max(0, newTime);
 
         const seekPromises = [];
 
-        if (Math.abs(userVid.currentTime - safeTime) > 0.01) {
+        if (userVid && userVid.readyState >= 1 && Math.abs(userVid.currentTime - safeTime) > 0.01) {
             seekPromises.push(waitForSeeked(userVid));
             userVid.currentTime = safeTime;
         }
 
-        if (refVid && Math.abs(refVid.currentTime - safeTime) > 0.01) {
+        if (refVid && refVid.readyState >= 1 && Math.abs(refVid.currentTime - safeTime) > 0.01) {
             seekPromises.push(waitForSeeked(refVid));
             refVid.currentTime = safeTime;
         }
@@ -225,24 +377,53 @@ export default function Score() {
         setCurrentTime(safeTime);
     };
 
+    const togglePlayPause = async () => {
+        const userVid = userVideoRef.current;
+        const refVid = instructorVideoRef.current;
+        if (!userVid && !refVid) return;
+
+        if (isPlaying) {
+            userVid?.pause();
+            refVid?.pause();
+            setIsPlaying(false);
+        } else {
+            try {
+                if (isAtVideoEnd(userVid) || isAtVideoEnd(refVid)) {
+                    await seekVideosToTime(0);
+                }
+
+                const results = await Promise.allSettled([
+                    userVid ? userVid.play() : Promise.resolve(),
+                    refVid ? refVid.play() : Promise.resolve(),
+                ]);
+                setIsPlaying(results.some((r) => r.status === 'fulfilled'));
+            } catch (err) {
+                console.error('Playback failed:', err);
+                setIsPlaying(false);
+            }
+        }
+    };
+
     const skipSeconds = async (seconds) => {
-        const anchorTime = Number.isFinite(userVideoRef.current?.currentTime)
-            ? userVideoRef.current.currentTime
+        const activeVid = userVideoRef.current || instructorVideoRef.current;
+        const anchorTime = Number.isFinite(activeVid?.currentTime)
+            ? activeVid.currentTime
             : currentTime;
         await seekVideosToTime(anchorTime + seconds);
     };
 
     const skipToKeyframe = async (direction) => {
         const frames = getScoredFrames(scoreData);
-        if (frames.length === 0 || !userVideoRef.current) return;
+        const activeVid = userVideoRef.current || instructorVideoRef.current;
+        if (frames.length === 0 || !activeVid) return;
 
         // Pause both videos so frame comparison stays frozen at the target keyframe
-        userVideoRef.current.pause();
+        userVideoRef.current?.pause();
         instructorVideoRef.current?.pause();
         setIsPlaying(false);
 
-        const anchorTime = Number.isFinite(userVideoRef.current.currentTime)
-            ? userVideoRef.current.currentTime
+        const anchorTime = Number.isFinite(activeVid.currentTime)
+            ? activeVid.currentTime
             : currentTime;
 
         let targetFrame = null;
@@ -293,6 +474,8 @@ export default function Score() {
             ? frame
             : closest;
     }, null);
+
+    const controlsDisabled = isNormalizingVideo || (!userVideoUrl && !instructorVideoUrl);
 
     return (
         <div className="min-vh-100 bg-black text-light p-4 d-flex flex-column">
@@ -362,16 +545,36 @@ export default function Score() {
                             className="bg-dark border border-secondary rounded-4 flex-grow-1 position-relative overflow-hidden shadow-lg d-flex justify-content-center align-items-center"
                             style={{ minHeight: '360px' }}
                         >
-                            {userVideoUrl ? (
+                            {isNormalizingVideo ? (
+                                <div className="text-center text-secondary d-flex flex-column align-items-center gap-2">
+                                    <Spinner animation="border" variant="primary" size="sm" />
+                                    <span>Preparing video for playback...</span>
+                                </div>
+                            ) : userVideoUrl && !userVideoError ? (
                                 <video
+                                    key={userVideoUrl}
                                     ref={userVideoRef}
                                     src={userVideoUrl}
+                                    preload="auto"
                                     className="position-absolute w-100 h-100 object-fit-contain"
                                     onTimeUpdate={handleTimeUpdate}
                                     onEnded={handleVideoEnded}
+                                    onError={handleUserVideoError}
                                     playsInline
                                     muted
                                 />
+                            ) : userVideoError ? (
+                                <div className="text-center d-flex flex-column align-items-center gap-2">
+                                    <span className="text-secondary">User video unavailable</span>
+                                    <Button
+                                        variant="outline-light"
+                                        size="sm"
+                                        className="rounded-pill px-3"
+                                        onClick={handleRetryUserVideo}
+                                    >
+                                        Retry
+                                    </Button>
+                                </div>
                             ) : (
                                 <span className="text-secondary">User video unavailable</span>
                             )}
@@ -387,11 +590,15 @@ export default function Score() {
                             className="bg-dark border border-secondary rounded-4 flex-grow-1 position-relative overflow-hidden shadow-lg d-flex justify-content-center align-items-center"
                             style={{ minHeight: '360px' }}
                         >
-                            {instructorVideoUrl ? (
+                            {instructorVideoUrl && !instructorVideoError ? (
                                 <video
                                     ref={instructorVideoRef}
                                     src={instructorVideoUrl}
+                                    preload="auto"
                                     className="position-absolute w-100 h-100 object-fit-contain"
+                                    onTimeUpdate={handleTimeUpdate}
+                                    onEnded={handleVideoEnded}
+                                    onError={() => setInstructorVideoError(true)}
                                     playsInline
                                 />
                             ) : (
@@ -409,6 +616,7 @@ export default function Score() {
                             className="rounded-pill border-0 px-3 fs-5"
                             title="Back 1 second"
                             onClick={() => skipSeconds(-1)}
+                            disabled={controlsDisabled}
                         >
                             &laquo;
                         </Button>
@@ -419,6 +627,7 @@ export default function Score() {
                             className="rounded-pill border-0 px-3 fs-5"
                             title="Previous keyframe"
                             onClick={() => skipToKeyframe('prev')}
+                            disabled={controlsDisabled || scoredFrames.length === 0}
                         >
                             &lsaquo;
                         </Button>
@@ -428,6 +637,7 @@ export default function Score() {
                             size="sm"
                             className="rounded-pill px-3 fw-semibold"
                             onClick={togglePlayPause}
+                            disabled={controlsDisabled}
                         >
                             {isPlaying ? 'Pause' : 'Play'}
                         </Button>
@@ -445,6 +655,7 @@ export default function Score() {
                             className="rounded-pill border-0 px-3 fs-5"
                             title="Next keyframe"
                             onClick={() => skipToKeyframe('next')}
+                            disabled={controlsDisabled || scoredFrames.length === 0}
                         >
                             &rsaquo;
                         </Button>
@@ -455,6 +666,7 @@ export default function Score() {
                             className="rounded-pill border-0 px-3 fs-5"
                             title="Forward 1 second"
                             onClick={() => skipSeconds(1)}
+                            disabled={controlsDisabled}
                         >
                             &raquo;
                         </Button>

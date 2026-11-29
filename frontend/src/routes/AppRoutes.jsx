@@ -24,7 +24,6 @@ export default function AppRoutes() {
             </Route>
 
             <Route element={<MainLayout showSearch={false}/>}>
-                <Route path="/score/:attemptId" element={<Score/>}/>
                 <Route element={<LoginRequiredRoute/>}>
                     <Route path="/account" element={<UserDashboard/>}/>
                 </Route>
@@ -32,6 +31,9 @@ export default function AppRoutes() {
 
             <Route element={<LearningLayout/>}>
                 <Route path="/video/:id" element={<Practice/>}/>
+                <Route element={<LoginRequiredRoute/>}>
+                    <Route path="/score/:attemptId" element={<Score/>}/>
+                </Route>
             </Route>
 
             <Route element={<AuthLayout/>}>

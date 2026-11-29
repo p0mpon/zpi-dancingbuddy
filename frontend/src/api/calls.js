@@ -2,6 +2,8 @@ import {api} from "./axios_instances";
 import {API_ENDPOINTS} from "./endpoints";
 import {DANCE_ATTEMPT_PAGE_LIMIT, MAIN_PAGE_LIMIT} from "../config/pagination";
 
+const MEDIA_TRANSFER_TIMEOUT_MS = 120000;
+
 //--- auth endpoints ---
 
 export async function getCSRFToken(){
@@ -163,7 +165,9 @@ export async function getMyVideos({searchQuery, difficulty, analysisStatus, visi
 
 export async function uploadNewVideo(video) {
     try {
-        const response = await api.post(API_ENDPOINTS.my_videos, video)
+        const response = await api.post(API_ENDPOINTS.my_videos, video, {
+            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
+        });
         return response.data;
     } catch (e) {
         console.error("error details:", e.response?.data);
@@ -181,9 +185,13 @@ export async function getMyVideoDetails(id) {
     }
 }
 
+export const getVideoStreamUrl = (videoId) =>
+    `${api.defaults.baseURL}${API_ENDPOINTS.video_stream(videoId)}`;
+
 export const getVideoStream = async (videoId) => {
     const response = await api.get(API_ENDPOINTS.video_stream(videoId), {
         responseType: 'blob',
+        timeout: MEDIA_TRANSFER_TIMEOUT_MS,
     });
     return URL.createObjectURL(response.data);
 };
@@ -192,7 +200,8 @@ export async function getMyFullVideo(id) {
     try {
         const response = await api.get(API_ENDPOINTS.my_video_details(id))
         const stream_response = await api.get(API_ENDPOINTS.video_stream(id), {
-            responseType: 'blob'
+            responseType: 'blob',
+            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
         });
 
         const blob = URL.createObjectURL(stream_response.data);
@@ -388,6 +397,7 @@ export async function postDanceAttempt(referenceVideoId, frames, videoBlob) {
         formData.append('mediapipe_data', JSON.stringify(frames));
 
         const response = await api.post(API_ENDPOINTS.dance_attempts, formData, {
+            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
             headers: {
                 'Content-Type': 'multipart/form-data'
             }
@@ -399,15 +409,26 @@ export async function postDanceAttempt(referenceVideoId, frames, videoBlob) {
     }
 }
 
-export async function getDanceAttemptStatus(taskId) {
+export async function getDanceAttemptStatus(attemptId) {
     try {
-        const response = await api.get(API_ENDPOINTS.dance_attempt_status(taskId));
+        const response = await api.get(API_ENDPOINTS.dance_attempt_status(attemptId));
         return response.data;
     } catch (e) {
         console.error("Failed to fetch score status:", e);
         throw e;
     }
 }
+
+export const getDanceAttemptStreamUrl = (attemptId) =>
+    `${api.defaults.baseURL}${API_ENDPOINTS.dance_attempt_stream(attemptId)}`;
+
+export const getDanceAttemptStream = async (attemptId) => {
+    const response = await api.get(API_ENDPOINTS.dance_attempt_stream(attemptId), {
+        responseType: 'blob',
+        timeout: MEDIA_TRANSFER_TIMEOUT_MS,
+    });
+    return URL.createObjectURL(response.data);
+};
 
 export async function getPastDanceAttempt(attemptId){
     try {
@@ -418,10 +439,3 @@ export async function getPastDanceAttempt(attemptId){
         throw e;
     }
 }
-
-export const getDanceAttemptStream = async (attemptId) => {
-    const response = await api.get(API_ENDPOINTS.dance_attempt_stream(attemptId), {
-        responseType: 'blob',
-    });
-    return URL.createObjectURL(response.data);
-};

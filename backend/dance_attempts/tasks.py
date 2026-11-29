@@ -83,9 +83,17 @@ def analyse_attempt(attempt_id: int):
 def normalize_attempt_recording(self, attempt_id: int):
     """Normalize the recording into a temp file, then let the service move it to dance_attempt/normalized/.
     Timeouts and unexpected errors are retried."""
-    attempt = DanceAttempt.objects.defer('json_analysis', 'score_details').filter(pk=attempt_id).first()
+    attempt = (
+        DanceAttempt.objects
+        .select_related('reference_video')
+        .defer('json_analysis', 'score_details', 'reference_video__json_analysis')
+        .filter(pk=attempt_id)
+        .first()
+    )
     if attempt is None or not attempt.recording or attempt.is_normalized:
         return
+
+    max_duration = attempt.reference_video.duration_seconds if attempt.reference_video else None
 
     delay = NORMALIZE_RETRY_DELAYS_SECONDS[min(self.request.retries, len(NORMALIZE_RETRY_DELAYS_SECONDS) - 1)]
     try:
@@ -96,7 +104,12 @@ def normalize_attempt_recording(self, attempt_id: int):
             return
         with tempfile.TemporaryDirectory() as temp_dir:     # removed even if something raises
             output = Path(temp_dir) / 'normalized.mp4'
-            normalize_video(raw_path, output, has_audio=info.has_audio)     # the raw file is only read
+            normalize_video(
+                raw_path,
+                output,
+                has_audio=info.has_audio,
+                max_duration_seconds=max_duration,
+            )     # the raw file is only read
             services.update_attempt_recording(attempt_id=attempt_id, new_path=output)
     except FFmpegTimeout as error:      # a busy server: worth another try
         raise self.retry(exc=error, countdown=delay)
