@@ -58,28 +58,69 @@ export async function getCurrentUser() {
     }
 }
 
-export async function updateProfile(userData) {
+export async function updateCurrentUserProfile(profileData) {
+    try {
+        const formData = new FormData();
+        if (profileData.nickname !== undefined) formData.append("nickname", profileData.nickname);
+        if (profileData.bio !== undefined) formData.append("bio", profileData.bio);
+        if (profileData.avatar) formData.append("avatar", profileData.avatar);
 
+        const response = await api.patch(API_ENDPOINTS.current_user, formData);
+        return response.data;
+    } catch (e) {
+        console.error("Failed to update profile:", e.response?.data || e);
+        throw e;
+    }
 }
 
-export async function deleteProfile(userData) {
-
+export async function deleteUserAvatar() {
+    try {
+        const response = await api.delete(API_ENDPOINTS.delete_avatar);
+        return response.data;
+    } catch (e) {
+        console.error("Failed to delete avatar:", e.response?.data || e);
+        throw e;
+    }
 }
 
-export async function changeUsername(userData) {
-
+export async function changeUserUsername(payload) {
+    try {
+        const response = await api.patch(API_ENDPOINTS.change_login, payload);
+        return response.data;
+    } catch (e) {
+        console.error("Failed to change username:", e.response?.data || e);
+        throw e;
+    }
 }
 
-export async function changePassword(userData) {
-
+export async function changeUserPassword(payload) {
+    try {
+        const response = await api.post(API_ENDPOINTS.change_password, payload);
+        return response.data;
+    } catch (e) {
+        console.error("Failed to change password:", e.response?.data || e);
+        throw e;
+    }
 }
 
-export async function generateRecoveryCode(userData){
-
+export async function regenerateUserRecoveryCode(payload) {
+    try {
+        const response = await api.post(API_ENDPOINTS.recovery_code, payload);
+        return response.data;
+    } catch (e) {
+        console.error("Failed to regenerate recovery code:", e.response?.data || e);
+        throw e;
+    }
 }
 
-export async function removeAvatar() {
-
+export async function deleteCurrentUserAccount(payload) {
+    try {
+        const response = await api.delete(API_ENDPOINTS.current_user, { data: payload });
+        return response.data;
+    } catch (e) {
+        console.error("Failed to delete account:", e.response?.data || e);
+        throw e;
+    }
 }
 
 export async function getUser(nickname) {
@@ -369,71 +410,6 @@ export async function getPastDanceAttempt(attemptId){
         return response.data;
     } catch (e) {
         console.error(e);
-        throw e;
-    }
-}
-
-export async function updateCurrentUserProfile(profileData) {
-    try {
-        const formData = new FormData();
-        if (profileData.nickname !== undefined) formData.append("nickname", profileData.nickname);
-        if (profileData.bio !== undefined) formData.append("bio", profileData.bio);
-        if (profileData.avatar) formData.append("avatar", profileData.avatar);
-
-        const response = await api.patch(API_ENDPOINTS.current_user, formData);
-        return response.data;
-    } catch (e) {
-        console.error("Failed to update profile:", e.response?.data || e);
-        throw e;
-    }
-}
-
-export async function deleteUserAvatar() {
-    try {
-        const response = await api.delete(API_ENDPOINTS.delete_avatar);
-        return response.data;
-    } catch (e) {
-        console.error("Failed to delete avatar:", e.response?.data || e);
-        throw e;
-    }
-}
-
-export async function changeUserUsername(payload) {
-    try {
-        const response = await api.patch(API_ENDPOINTS.change_login, payload);
-        return response.data;
-    } catch (e) {
-        console.error("Failed to change username:", e.response?.data || e);
-        throw e;
-    }
-}
-
-export async function changeUserPassword(payload) {
-    try {
-        const response = await api.post(API_ENDPOINTS.change_password, payload);
-        return response.data;
-    } catch (e) {
-        console.error("Failed to change password:", e.response?.data || e);
-        throw e;
-    }
-}
-
-export async function regenerateUserRecoveryCode(payload) {
-    try {
-        const response = await api.post(API_ENDPOINTS.recovery_code, payload);
-        return response.data;
-    } catch (e) {
-        console.error("Failed to regenerate recovery code:", e.response?.data || e);
-        throw e;
-    }
-}
-
-export async function deleteCurrentUserAccount(payload) {
-    try {
-        const response = await api.delete(API_ENDPOINTS.current_user, { data: payload });
-        return response.data;
-    } catch (e) {
-        console.error("Failed to delete account:", e.response?.data || e);
         throw e;
     }
 }
