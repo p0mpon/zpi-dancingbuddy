@@ -154,11 +154,19 @@ def _scale_filter():
     )
 
 
-def normalize_video(src_path, dst_path, *, has_audio, timeout=NORMALIZE_TIMEOUT_SECONDS):
+def normalize_video(
+    src_path,
+    dst_path,
+    *,
+    has_audio,
+    max_duration_seconds=None,
+    timeout=NORMALIZE_TIMEOUT_SECONDS,
+):
     """Re-encode src_path into the one format the rest of the app expects, written to dst_path.
 
     MP4, H.264 + AAC, constant 30 fps, short side <= 1080 px, keyframe every 0.5 s, no metadata.
     `has_audio` is False when the source has no audio track: a silent one is added then.
+    When `max_duration_seconds` is provided (> 0), trims any trailing frames beyond that duration.
     """
     arguments = [
         '-nostdin',     # never wait for a key press (there is no terminal in a worker)
@@ -195,8 +203,10 @@ def normalize_video(src_path, dst_path, *, has_audio, timeout=NORMALIZE_TIMEOUT_
         '-ac', '2',
         '-map_metadata', '-1',      # phone videos can contain the GPS location: drop all metadata
         '-movflags', '+faststart',  # index at the start of the file: playback starts before it is fully loaded
-        str(dst_path),
     ]
+    if max_duration_seconds is not None and max_duration_seconds > 0:
+        arguments += ['-t', f'{max_duration_seconds:.3f}']
+    arguments.append(str(dst_path))
     _run_ffmpeg(arguments, timeout=timeout)
 
 

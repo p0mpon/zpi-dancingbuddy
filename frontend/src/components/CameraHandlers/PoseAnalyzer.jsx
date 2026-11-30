@@ -117,7 +117,7 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
             previousFrameTimeRef.current = now;
 
             const timestamp = recordingRef.current && recordingStartTimeRef.current
-                ? round((now - recordingStartTimeRef.current) / 1000, 4)
+                ? Math.max(0, round((now - recordingStartTimeRef.current) / 1000, 4))
                 : 0;
 
             const result = landmarkerRef.current.detectForVideo(videoRef.current, now);
