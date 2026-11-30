@@ -1,4 +1,3 @@
-
 import { createContext, useContext, useState, useEffect } from 'react';
 import {getCSRFToken, getCurrentUser, loginUser, logoutUser, registerUser} from "../api/calls";
 
@@ -8,13 +7,22 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
+    const refreshUser = async () => {
+        try {
+            const userData = await getCurrentUser();
+            setUser(userData);
+            return userData;
+        } catch (error) {
+            console.error("Failed to refresh user:", error);
+            return null;
+        }
+    };
+
     useEffect(() => {
         const initializeApp = async () => {
             try {
                 await getCSRFToken();
-
-                const userData = await getCurrentUser();
-                setUser(userData);
+                await refreshUser();
             } catch (error) {
                 console.error("Failed to initialize security context:", error);
             } finally {
@@ -29,8 +37,7 @@ export const AuthProvider = ({ children }) => {
         // userData = { username: '...', password: '...' }
         await loginUser(userData);
 
-        const current_user = await getCurrentUser();
-        setUser(current_user);
+        await refreshUser();
     };
 
     const register = async (userData) => {
@@ -55,7 +62,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, register, login, logout, loading }}>
+        <AuthContext.Provider value={{ user, setUser, refreshUser, register, login, logout, loading }}>
             {children}
         </AuthContext.Provider>
     );
