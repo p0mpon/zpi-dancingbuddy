@@ -94,6 +94,23 @@ class DanceAttemptViewSetTests(APITestCase):
         # THEN we should get a 201 Created
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], AnalysisStatus.PENDING)
+        self.assertFalse(response.data['is_mirrored'])
+
+    def test_create_mirrored_attempt_success(self):
+        recording = SimpleUploadedFile('dance.mp4', b'video_data', content_type='video/mp4')
+        payload = {
+            'reference_video_id': self.video.id,
+            'recording': recording,
+            'mediapipe_data': json.dumps([{"x": 1}]),
+            'is_mirrored': 'true',
+        }
+
+        response = self.client.post(f'{self.BASE_URL}/', payload, format='multipart')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data['is_mirrored'])
+        attempt = DanceAttempt.objects.get(pk=response.data['id'])
+        self.assertTrue(attempt.is_mirrored)
 
     def test_create_attempt_video_not_found_returns_404(self):
         # GIVEN a non-existent video ID
