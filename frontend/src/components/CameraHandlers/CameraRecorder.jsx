@@ -11,13 +11,24 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
     const recordedChunksRef = useRef([]);
     const jsonPayloadRef = useRef(null);
 
-    const handleAnalyzerError = useCallback((error) => onCameraError?.(error), [onCameraError]);
+    const onRecordingCompleteRef = useRef(onRecordingComplete);
+    const onCameraErrorRef = useRef(onCameraError);
+    const onCameraReadyRef = useRef(onCameraReady);
+
+    useEffect(() => {
+        onRecordingCompleteRef.current = onRecordingComplete;
+        onCameraErrorRef.current = onCameraError;
+        onCameraReadyRef.current = onCameraReady;
+    }, [onRecordingComplete, onCameraError, onCameraReady]);
+
+    const handleAnalyzerError = useCallback((error) => onCameraErrorRef.current?.(error), []);
 
     const checkAndSubmit = useCallback(() => {
         if (jsonPayloadRef.current && recordedChunksRef.current.length > 0) {
-            const videoBlob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+            const mimeType = mediaRecorderRef.current?.mimeType || 'video/webm';
+            const videoBlob = new Blob(recordedChunksRef.current, { type: mimeType });
 
-            onRecordingComplete?.({
+            onRecordingCompleteRef.current?.({
                 frames: jsonPayloadRef.current,
                 videoBlob
             });
@@ -25,7 +36,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
             jsonPayloadRef.current = null;
             recordedChunksRef.current = [];
         }
-    }, [onRecordingComplete]);
+    }, []);
 
     const handleAnalyzerComplete = useCallback((payload) => {
         jsonPayloadRef.current = payload;
@@ -47,7 +58,9 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
             jsonPayloadRef.current = null;
 
             startPoseRecording();
-            if (mediaRecorderRef.current) mediaRecorderRef.current.start();
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
+                mediaRecorderRef.current.start();
+            }
 
             setIsRecording(true);
         },
@@ -63,12 +76,12 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
     useEffect(() => {
         if (isCameraReady && isAnalyzerReady) {
             startPreview();
-            onCameraReady?.();
+            onCameraReadyRef.current?.();
         }
         return () => {
             stopPreview();
         };
-    }, [isAnalyzerReady, isCameraReady, onCameraReady, startPreview, stopPreview]);
+    }, [isAnalyzerReady, isCameraReady, startPreview, stopPreview]);
 
     useEffect(() => {
         let disposed = false;
@@ -104,7 +117,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
                 mediaRecorderRef.current = mediaRecorder;
             } catch (e) {
                 console.error("MediaRecorder initialization failed:", e);
-                onCameraError?.(e);
+                onCameraErrorRef.current?.(e);
             }
 
             if (videoRef.current) {
@@ -113,7 +126,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
             }
         }).catch(error => {
             console.error('Failed to access camera:', error);
-            onCameraError?.(error);
+            onCameraErrorRef.current?.(error);
         });
 
         return () => {
@@ -121,7 +134,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
             cameraStreamRef.current?.getTracks().forEach(track => track.stop());
             cameraStreamRef.current = null;
         };
-    }, [onCameraError, checkAndSubmit]);
+    }, [checkAndSubmit]);
 
     return (
         <div className="ratio ratio-16x9 bg-dark rounded-4 overflow-hidden border border-secondary shadow">
