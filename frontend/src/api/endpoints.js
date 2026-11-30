@@ -8,7 +8,7 @@ export const API_ENDPOINTS = {
 
     // user
     "current_user": "users/me/",              // GET, PATCH, DELETE
-    "change_login": "users/me/login/",
+    "change_login": "users/me/username/",
     "change_password": "users/me/password/",
     "recovery_code": "users/me/recovery-code/",
     "delete_avatar": "users/me/avatar/",               // DELETE
