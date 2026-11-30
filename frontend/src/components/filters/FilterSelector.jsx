@@ -13,7 +13,7 @@ function normalizeOptions(options = []) {
 }
 
 export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabel = null,}) {
-    const { getFilters, toggleFilter, clearFilters } = useVideoListParams();
+    const { activeFilters, toggleFilter, clearFilters } = useVideoListParams();
 
     const normalizedGroups = useMemo(
         () =>
@@ -32,11 +32,11 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabe
 
     const totalActiveCount = useMemo(() => {
         return normalizedGroups.reduce((sum, group) => {
-            const activeInGroup = getFilters(group.paramName);
+            const activeInGroup = activeFilters[group.paramName] || [];
             const validKeys = new Set(group.options.map((o) => o.key));
             return sum + activeInGroup.filter((k) => validKeys.has(k)).length;
         }, 0);
-    }, [normalizedGroups, getFilters]);
+    }, [normalizedGroups, activeFilters]);
 
     if (normalizedGroups.length === 0) return null;
 
@@ -74,7 +74,7 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS, buttonLabe
 
                 <div className="d-flex flex-row flex-wrap gap-4 align-items-start">
                     {normalizedGroups.map((group) => {
-                        const selectedInGroup = new Set(getFilters(group.paramName));
+                        const selectedInGroup = new Set(activeFilters[group.paramName] || []);
                         const hasGroupSelection = group.options.some((opt) =>
                             selectedInGroup.has(opt.key)
                         );

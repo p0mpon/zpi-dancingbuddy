@@ -47,7 +47,7 @@ class VideoFilterParams(serializers.Serializer):
     """
 
     search = serializers.CharField(required=False, allow_blank=True)
-    difficulty = serializers.ChoiceField(choices=Difficulty.choices, required=False, allow_blank=True)
+    difficulty = serializers.MultipleChoiceField(choices=Difficulty.choices, required=False)
     author = serializers.CharField(required=False, allow_blank=True)
     ordering = serializers.ChoiceField(choices=list(ORDERINGS), required=False, allow_blank=True)
 
@@ -64,8 +64,8 @@ class LibraryFilterParams(VideoFilterParams):
 class MyVideosFilterParams(VideoFilterParams):
     """GET /api/videos/: the shared params + the two filters that only make sense for my uploads."""
 
-    analysis_status = serializers.ChoiceField(choices=AnalysisStatus.choices, required=False, allow_blank=True)
-    visibility = serializers.ChoiceField(choices=Visibility.choices, required=False, allow_blank=True)
+    analysis_status = serializers.MultipleChoiceField(choices=AnalysisStatus.choices, required=False, allow_blank=True)
+    visibility = serializers.MultipleChoiceField(choices=Visibility.choices, required=False, allow_blank=True)
 
 
 def validate_params(serializer_class, query_params):
@@ -94,8 +94,9 @@ def filter_videos(queryset, params, *, default_ordering=ORDERINGS['newest']):
             | Q(owner__nickname__icontains=search)
         )
 
-    if params.get('difficulty'):
-        queryset = queryset.filter(difficulty=params['difficulty'])
+    difficulties = params.get('difficulty')
+    if difficulties:
+        queryset = queryset.filter(difficulty__in=difficulties)
 
     if params.get('author'):
         # iexact = the whole nickname, ignoring case (nicknames are unique ignoring case).
@@ -103,12 +104,14 @@ def filter_videos(queryset, params, *, default_ordering=ORDERINGS['newest']):
         queryset = queryset.filter(owner__nickname__iexact=params['author'])
 
     # Only MyVideosFilterParams has these two; for the other serializers .get() returns None.
-    if params.get('analysis_status'):
-        queryset = queryset.filter(analysis_status=params['analysis_status'])
+    statuses = params.get('analysis_status')
+    if statuses:
+        queryset = queryset.filter(analysis_status__in=statuses)
 
-    if params.get('visibility'):
-        queryset = queryset.filter(visibility=params['visibility'])
-
+    visibilities = params.get('visibility')
+    if visibilities:
+        queryset = queryset.filter(visibility__in=visibilities)
+        
     ordering = params.get('ordering')
     order_by = ORDERINGS[ordering] if ordering else default_ordering
     return queryset.order_by(*order_by)

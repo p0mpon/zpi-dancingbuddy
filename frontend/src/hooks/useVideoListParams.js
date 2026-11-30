@@ -15,17 +15,15 @@ export default function useVideoListParams() {
 
     const serializedParams = searchParams.toString();
 
-    const filters = useMemo(
-        () => new URLSearchParams(serializedParams).getAll("tag"),
-        [serializedParams]
-    );
-
-    const getFilters = useCallback(
-        (paramName = "tag") => {
-            return new URLSearchParams(serializedParams).getAll(paramName);
-        },
-        [serializedParams]
-    );
+    const activeFilters = useMemo(() => {
+        const result = {};
+        for (const [key, value] of searchParams.entries()) {
+            if (key === "search" || key === "sort") continue;
+            if (!result[key]) result[key] = [];
+            result[key].push(value);
+        }
+        return result;
+    }, [searchParams]);
 
     const updateParams = useCallback(
         (updater, { replace = true } = {}) => {
@@ -97,8 +95,8 @@ export default function useVideoListParams() {
 
     return {
         query,
-        filters,
-        getFilters,
+        activeFilters,
+        serializedParams,    
         sort,
         setQuery,
         toggleFilter,

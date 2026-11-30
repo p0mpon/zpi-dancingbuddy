@@ -12,15 +12,7 @@ export default function VideoList({mode}) {
     const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
     const { fetchFunction, VideoModal } = config;
 
-    const { query, sort, getFilters, setQuery } = useVideoListParams();
-
-    const difficultyValues = getFilters("difficulty");
-    const statusValues = getFilters("analysis_status");
-    const visibilityValues = getFilters("visibility");
-
-    const difficultyKey = difficultyValues.join(",");
-    const statusKey = statusValues.join(",");
-    const visibilityKey = visibilityValues.join(",");
+    const { query, sort, activeFilters, serializedParams, setQuery } = useVideoListParams();
 
     const navigate = useNavigate();
 
@@ -34,12 +26,12 @@ export default function VideoList({mode}) {
         (pageNextUrl = null) => ({
             searchQuery: query,
             ordering: sort,
-            difficulty: difficultyKey,
-            analysisStatus: statusKey,
-            visibility: visibilityKey,
+            difficulty: activeFilters.difficulty,
+            analysisStatus: activeFilters.analysis_status,
+            visibility: activeFilters.visibility,
             nextUrl: pageNextUrl,
         }),
-        [query, sort, difficultyKey, statusKey, visibilityKey]
+        [query, sort, activeFilters]
     );
 
     useEffect(() => {
@@ -65,7 +57,7 @@ export default function VideoList({mode}) {
         return () => {
             cancelled = true;
         };
-    }, [fetchFunction, buildRequestParams]);
+    }, [fetchFunction, query, sort, serializedParams]);
 
     const fetchNextPage = useCallback(() => {
         if (!nextUrl) return Promise.resolve();
