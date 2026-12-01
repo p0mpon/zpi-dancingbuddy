@@ -238,36 +238,41 @@ export function compareLiveFrames(baseFrame, liveFrame) {
     const activeJointScores = [];
 
     for (const [name, baseJoint] of candidateEntries) {
-        const compareJoint = liveFrame.joints?.[name];
-        if (!compareJoint || baseJoint.visibility === 0 || compareJoint.visibility === 0) continue;
+        if (baseJoint.visibility === 0) continue;
 
+        const compareJoint = liveFrame.joints?.[name];
         const [angleWeight, velocityWeight] = getAngleVelocityWeights(baseJoint);
 
         let score = 0.0;
-        let componentWeight = 0.0;
+        if (!compareJoint || compareJoint.visibility === 0) {
+            losses.angle += angleWeight * baseJoint.visibility;
+            losses.velocity += velocityWeight * baseJoint.visibility;
+        } else {
+            let componentWeight = 0.0;
 
-        if (compareJoint.angle != null) {
-            const sim = getFixedSimilarity(
-                baseJoint.angle - compareJoint.angle,
-                LIVE_THRESHOLDS.ANGLE_GRACE_THRESHOLD,
-                LIVE_THRESHOLDS.ANGLE_TOLERANCE_THRESHOLD
-            );
-            score += sim * angleWeight;
-            componentWeight += angleWeight;
-            losses.angle += (1.0 - sim) * angleWeight * baseJoint.visibility;
-        }
-        if (compareJoint.angular_velocity != null) {
-            const sim = getVelocitySimilarity(
-                baseJoint.velocity_deg_per_sec ?? 0,
-                compareJoint.angular_velocity
-            );
-            score += sim * velocityWeight;
-            componentWeight += velocityWeight;
-            losses.velocity += (1.0 - sim) * velocityWeight * baseJoint.visibility;
-        }
+            if (compareJoint.angle != null) {
+                const sim = getFixedSimilarity(
+                    baseJoint.angle - compareJoint.angle,
+                    LIVE_THRESHOLDS.ANGLE_GRACE_THRESHOLD,
+                    LIVE_THRESHOLDS.ANGLE_TOLERANCE_THRESHOLD
+                );
+                score += sim * angleWeight;
+                componentWeight += angleWeight;
+                losses.angle += (1.0 - sim) * angleWeight * baseJoint.visibility;
+            }
+            if (compareJoint.angular_velocity != null) {
+                const sim = getVelocitySimilarity(
+                    baseJoint.velocity_deg_per_sec ?? 0,
+                    compareJoint.angular_velocity
+                );
+                score += sim * velocityWeight;
+                componentWeight += velocityWeight;
+                losses.velocity += (1.0 - sim) * velocityWeight * baseJoint.visibility;
+            }
 
-        if (componentWeight > 0.0) {
-            score /= componentWeight;
+            if (componentWeight > 0.0) {
+                score /= componentWeight;
+            }
         }
 
         const activity = getJointActivity(name, baseJoint);
