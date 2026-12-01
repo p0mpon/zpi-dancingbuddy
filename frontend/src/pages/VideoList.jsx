@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Badge, Button, Row, Col, Spinner} from 'react-bootstrap';
+import {Badge, Button, Col, Row, Spinner} from 'react-bootstrap';
 import {Film} from 'react-bootstrap-icons';
 import {useNavigate, useSearchParams} from "react-router-dom";
 import useInfiniteScroll from "../hooks/useInfiniteScroll";
@@ -127,7 +127,6 @@ export default function VideoList({mode}) {
         navigate('/video/' + selectedVideo.id, {
             state: {
                 currentVideo: selectedVideo,
-                mode: mode
             },
         });
         setSelectedVideo(null);
