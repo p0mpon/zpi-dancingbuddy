@@ -510,7 +510,7 @@ export default function Score() {
                             </div>
                             <div className="d-flex align-items-center justify-content-center gap-2">
                                 <Badge bg="info" text="dark" className="fs-6 px-3 py-2 rounded-pill">
-                                    Score: {Math.round(activeFrame.score)}
+                                    Score: {Math.round(activeFrame.score*100)}
                                 </Badge>
                                 <Badge bg="secondary" className="fs-6 px-3 py-2 rounded-pill">
                                     Delay: {activeFrame.delay_sec >= 0 ? `+${activeFrame.delay_sec.toFixed(2)}s` : `${activeFrame.delay_sec.toFixed(2)}s`}

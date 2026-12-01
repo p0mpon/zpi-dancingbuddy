@@ -2,12 +2,21 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Modal, Spinner} from 'react-bootstrap';
 import {useLocation, useNavigate, useParams} from "react-router-dom";
 import CameraRecorder from '../components/CameraHandlers/CameraRecorder';
-import {getDanceAttemptStatus, getVideoAnalysis, postDanceAttempt} from "../api/calls";
-import {compareLiveFrames} from '../components/CameraHandlers/LiveScoring';
+import { postDanceAttempt, getVideoAnalysis, getDanceAttemptStatus } from "../api/calls";
+import {
+    LIVE_THRESHOLDS,
+    compareLiveFrames,
+    computeLiveActivityGate,
+    getTimestampWeight,
+} from '../components/CameraHandlers/LiveScoring';
 import {VIDEO_FETCH_CONFIGS} from "../config/video_fetch_config";
 
 // Adjust this value to change how long the "Perfect! / Great!" text stays on screen (in milliseconds)
 const FEEDBACK_COOLDOWN_MS = 800;
+const LIVE_BUFFER_RETENTION_SEC = 1.5;
+const LIVE_OFFSET_MIN_SEC = -0.30;
+const LIVE_OFFSET_MAX_SEC = 0.40;
+const LIVE_OFFSET_EMA_ALPHA = 0.2;
 
 export default function Practice() {
     const { id } = useParams();
@@ -22,13 +31,15 @@ export default function Practice() {
     const feedbackOverlayRef = useRef(null);
     const hasStartedRecordingRef = useRef(false);
 
-    // Sliding window buffer refs
+    // Sliding window buffer & alignment refs
     const liveFrameBufferRef = useRef([]);
     const nextChoreoIndexRef = useRef(0);
+    const estimatedOffsetRef = useRef(0.0);
+    const matchedPairsRef = useRef([]);
 
     // Accumulators for averaging scores & UI throttling
     const intervalScoreSumRef = useRef(0);
-    const intervalFrameCountRef = useRef(0);
+    const intervalWeightSumRef = useRef(0);
     const feedbackCooldownRef = useRef(false);
     const feedbackTimeoutRef = useRef(null);
 
@@ -205,9 +216,11 @@ export default function Practice() {
         setState('positioning');
         liveFrameBufferRef.current = [];
         nextChoreoIndexRef.current = 0;
+        estimatedOffsetRef.current = 0.0;
+        matchedPairsRef.current = [];
 
         intervalScoreSumRef.current = 0;
-        intervalFrameCountRef.current = 0;
+        intervalWeightSumRef.current = 0;
         feedbackCooldownRef.current = false;
         if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
         if (feedbackOverlayRef.current) feedbackOverlayRef.current.innerText = "";
@@ -234,34 +247,65 @@ export default function Practice() {
             liveFrameBufferRef.current.push(liveFrameData);
             const currentTime = referenceVideoRef.current?.currentTime || liveFrameData.timestamp;
 
-            while (liveFrameBufferRef.current.length > 0 && liveFrameBufferRef.current[0].timestamp < currentTime - 1.0) {
+            while (
+                liveFrameBufferRef.current.length > 0 &&
+                liveFrameBufferRef.current[0].timestamp < currentTime - LIVE_BUFFER_RETENTION_SEC
+            ) {
                 liveFrameBufferRef.current.shift();
             }
 
-            if (referenceAnalysis && nextChoreoIndexRef.current < referenceAnalysis.length) {
-                const choreoFrame = referenceAnalysis[nextChoreoIndexRef.current];
-                const windowEnd = choreoFrame.timestamp_sec + 0.2;
+            if (referenceAnalysis) {
+                const windowRadius = LIVE_THRESHOLDS.TIMESTAMP_WINDOW_THRESHOLD;
 
-                if (currentTime > windowEnd) {
+                while (nextChoreoIndexRef.current < referenceAnalysis.length) {
+                    const choreoFrame = referenceAnalysis[nextChoreoIndexRef.current];
+                    const estimatedOffset = estimatedOffsetRef.current;
+                    const targetTime = choreoFrame.timestamp_sec + estimatedOffset;
+                    const windowEnd = targetTime + windowRadius;
+
+                    if (currentTime <= windowEnd) {
+                        break;
+                    }
+
                     const framesInWindow = liveFrameBufferRef.current.filter(
-                        f => Math.abs(f.timestamp - choreoFrame.timestamp_sec) <= 0.2
+                        f => Math.abs(f.timestamp - targetTime) <= windowRadius
                     );
 
-                    let bestScore = -Infinity;
+                    let bestWeightedScore = -Infinity;
                     let bestBreakdown = null;
+                    let bestFrame = null;
+                    let bestDelay = 0;
 
                     for (const userFrame of framesInWindow) {
                         const result = compareLiveFrames(choreoFrame, userFrame);
-                        if (result.score > bestScore) {
-                            bestScore = result.score;
+                        const delay = userFrame.timestamp - choreoFrame.timestamp_sec;
+                        const weightedScore = result.score * getTimestampWeight(delay - estimatedOffset);
+
+                        if (weightedScore > bestWeightedScore) {
+                            bestWeightedScore = weightedScore;
                             bestBreakdown = result.breakdown;
+                            bestFrame = userFrame;
+                            bestDelay = delay;
                         }
                     }
 
-                    if (bestScore !== -Infinity) {
-                        // Accumulate scores between beats
-                        intervalScoreSumRef.current += bestScore;
-                        intervalFrameCountRef.current += 1;
+                    if (bestFrame) {
+                        matchedPairsRef.current.push({
+                            baseFrame: choreoFrame,
+                            userFrame: bestFrame,
+                        });
+
+                        const clampedDelay = Math.max(
+                            LIVE_OFFSET_MIN_SEC,
+                            Math.min(LIVE_OFFSET_MAX_SEC, bestDelay)
+                        );
+                        estimatedOffsetRef.current =
+                            (1 - LIVE_OFFSET_EMA_ALPHA) * estimatedOffsetRef.current +
+                            LIVE_OFFSET_EMA_ALPHA * clampedDelay;
+
+                        const frameWeight = choreoFrame.frame_weight > 0 ? choreoFrame.frame_weight : 1.0;
+                        intervalScoreSumRef.current += bestWeightedScore * frameWeight;
+                        intervalWeightSumRef.current += frameWeight;
 
                         if (bestBreakdown) {
                             debugLossAccumulatorRef.current.angle += bestBreakdown.angle;
@@ -272,11 +316,12 @@ export default function Practice() {
                         }
 
                         if (choreoFrame.audio_context.is_beat || choreoFrame.audio_context.is_onset) {
-                            // Only update UI if cooldown is finished
-                            if (!feedbackCooldownRef.current && intervalFrameCountRef.current > 0) {
-                                const averageScore = intervalScoreSumRef.current / intervalFrameCountRef.current;
-                                let newFeedback = "";
+                            if (!feedbackCooldownRef.current && intervalWeightSumRef.current > 0) {
+                                const rawAverage = intervalScoreSumRef.current / intervalWeightSumRef.current;
+                                const activityGate = computeLiveActivityGate(matchedPairsRef.current);
+                                const averageScore = rawAverage * activityGate;
 
+                                let newFeedback = "";
                                 if (averageScore >= 0.85) newFeedback = "Perfect!";
                                 else if (averageScore >= 0.70) newFeedback = "Great!";
                                 else if (averageScore >= 0.50) newFeedback = "Good";
@@ -300,9 +345,10 @@ export default function Practice() {
                             }
 
                             intervalScoreSumRef.current = 0;
-                            intervalFrameCountRef.current = 0;
+                            intervalWeightSumRef.current = 0;
                         }
                     }
+
                     nextChoreoIndexRef.current++;
                 }
             }

@@ -5,7 +5,11 @@ const MODEL_ASSET_URL =
     'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const WASM_PATH = '/mediapipe/wasm';
 const TARGET_FPS = 30;
-const EMA_ALPHA = 0.4;
+const ANGLE_EMA_TAU_SEC = 0.08;
+const VELOCITY_EMA_TAU_SEC = 0.09;
+const MIN_DT_SEC = 0.005;
+const MAX_DT_SEC = 0.5;
+const HIP_BASELINE_MAX_SAMPLES = 150;
 
 const JOINT_CONFIG = {
     r_elbow: [12, 14, 16],
@@ -23,6 +27,17 @@ const JOINT_CONFIG = {
 };
 
 const round = (value, decimals) => Number(value.toFixed(decimals));
+
+function computePercentile(values, percentile) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const index = (percentile / 100) * (sorted.length - 1);
+    const lower = Math.floor(index);
+    const upper = Math.ceil(index);
+    if (lower === upper) return sorted[lower];
+    const weight = index - lower;
+    return sorted[lower] * (1 - weight) + sorted[upper] * weight;
+}
 
 function calculateAngle(a, b, c) {
     const ba = [a.x - b.x, a.y - b.y, a.z - b.z];
@@ -48,6 +63,7 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
     const lastValidImageLandmarksRef = useRef(null);
 
     const previousLiveFrameRef = useRef(null);
+    const hipYHistoryRef = useRef([]);
 
     const recordingStartTimeRef = useRef(null);
     const previousFrameTimeRef = useRef(null);
@@ -114,6 +130,7 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
 
         const previousTime = previousFrameTimeRef.current;
         if (previousTime === null || now - previousTime >= 1000 / TARGET_FPS) {
+            const elapsedSec = previousTime !== null ? (now - previousTime) / 1000 : 1 / TARGET_FPS;
             previousFrameTimeRef.current = now;
 
             const timestamp = recordingRef.current && recordingStartTimeRef.current
@@ -157,6 +174,16 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
                 const joints = {};
                 let visibleJointsCount = 0;
 
+                const rawDt = previousLiveFrame && recordingRef.current
+                    ? timestamp - previousLiveFrame.timestamp
+                    : elapsedSec;
+                const validDt = rawDt >= MIN_DT_SEC && rawDt <= MAX_DT_SEC ? rawDt : 0;
+
+                // FPS-invariant EMA alphas so smoothing stays consistent across variable webcam FPS
+                const smoothingDt = validDt > 0 ? validDt : 1 / TARGET_FPS;
+                const angleAlpha = 1 - Math.exp(-smoothingDt / ANGLE_EMA_TAU_SEC);
+                const velocityAlpha = 1 - Math.exp(-smoothingDt / VELOCITY_EMA_TAU_SEC);
+
                 Object.entries(JOINT_CONFIG).forEach(([name, [aIndex, bIndex, cIndex]]) => {
                     const a = worldLandmarks[aIndex];
                     const b = worldLandmarks[bIndex];
@@ -177,24 +204,22 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
                     }
 
                     const angle = previousJoint
-                        ? round((EMA_ALPHA * rawAngle) + ((1 - EMA_ALPHA) * previousJoint.angle), 2)
+                        ? round((angleAlpha * rawAngle) + ((1 - angleAlpha) * previousJoint.angle), 2)
                         : round(rawAngle, 2);
 
-                    const dt = previousLiveFrame && recordingRef.current ? timestamp - previousLiveFrame.timestamp : 0;
-
-                    const velocity = previousJoint && dt > 0 ? (angle - previousJoint.angle) / dt : 0;
+                    const rawVelocity = previousJoint && recordingRef.current && validDt > 0
+                        ? (angle - previousJoint.angle) / validDt
+                        : 0;
                     const previousVelocity = previousJoint?.angular_velocity ?? 0;
 
-                    const smoothedVelocity = previousJoint
-                        ? round((EMA_ALPHA * velocity) + ((1 - EMA_ALPHA) * previousVelocity), 2)
-                        : round(velocity, 2);
-
-                    const acceleration = previousJoint && dt > 0 ? round((smoothedVelocity - previousVelocity) / dt, 2) : 0;
+                    const smoothedVelocity = previousJoint && recordingRef.current
+                        ? round((velocityAlpha * rawVelocity) + ((1 - velocityAlpha) * previousVelocity), 2)
+                        : 0;
 
                     joints[name] = {
                         angle,
                         angular_velocity: smoothedVelocity,
-                        angular_acceleration: acceleration,
+                        angular_acceleration: 0,
                         visibility: round(visibility, 4),
                     };
                 });
@@ -208,7 +233,7 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
                     ? (leftAnkle2D.y < 0.98 && rightAnkle2D.y < 0.98)
                     : false;
 
-                // Add Global Position Math for Live Scoring
+                // Global Position Math for Live Scoring (matches backend floor-baseline relative hip_height)
                 let hip_height = null;
                 let hip_rotation = null;
 
@@ -216,12 +241,20 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
                 const leftHip2D = activeImage?.[23];
                 const rightHip2D = activeImage?.[24];
 
-                // Calculate proportional jump height using 2D screen coordinates
                 if (nose2D && leftHip2D && rightHip2D && leftAnkle2D && rightAnkle2D) {
                     const midHipY = (leftHip2D.y + rightHip2D.y) / 2.0;
                     const bodyHeight = Math.max(leftAnkle2D.y, rightAnkle2D.y) - nose2D.y;
                     if (bodyHeight > 0.1) {
-                        hip_height = midHipY / bodyHeight;
+                        const hipYNorm = midHipY / bodyHeight;
+                        if (hipYNorm > 0) {
+                            const history = hipYHistoryRef.current;
+                            history.push(hipYNorm);
+                            if (history.length > HIP_BASELINE_MAX_SAMPLES) {
+                                history.shift();
+                            }
+                            const floorBaselineY = computePercentile(history, 90);
+                            hip_height = round(Math.max(0, floorBaselineY - hipYNorm), 4);
+                        }
                     }
                 }
 
@@ -232,7 +265,7 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
                 if (leftHip3D && rightHip3D) {
                     const dx = leftHip3D.x - rightHip3D.x;
                     const dz = leftHip3D.z - rightHip3D.z;
-                    hip_rotation = Math.atan2(dz, dx) * (180 / Math.PI);
+                    hip_rotation = round(Math.atan2(dz, dx) * (180 / Math.PI), 2);
                 }
 
                 const isFullyVisible = (visibleJointsCount === totalConfiguredJoints) && anklesOnScreen;
@@ -252,12 +285,14 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
     // Preview for camera feed for the user to set up
     const startPreview = useCallback(() => {
         if (!videoRef.current || !landmarkerRef.current || !isReady || previewRef.current) return;
+        hipYHistoryRef.current = [];
         previewRef.current = true;
         animationFrameRef.current = requestAnimationFrame(processFrame);
     }, [isReady, processFrame, videoRef]);
 
     const stopPreview = useCallback(() => {
         previewRef.current = false;
+        hipYHistoryRef.current = [];
         if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     }, []);
 

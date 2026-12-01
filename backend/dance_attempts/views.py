@@ -94,13 +94,8 @@ class DanceAttemptViewSet(
     @action(detail=True, methods=['post'])
     def reanalyze(self, request, pk=None):
         """POST /api/dance-attempts/{id}/reanalyze/"""
-        attempt = self.get_object() 
-        
-        try:
-            attempt = services.reanalyze_attempt(attempt=attempt)
-        except (services.AttemptNotFailedError, services.AnalysisRunLimitReached) as e:
-            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
-            
+        attempt = self.get_object()
+        attempt = services.reanalyze_attempt(attempt=attempt)
         out_serializer = self.get_serializer(attempt)
         return Response(out_serializer.data, status=status.HTTP_202_ACCEPTED)
 

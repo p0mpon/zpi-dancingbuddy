@@ -389,6 +389,26 @@ export async function getDanceAttemptsForVideo(videoId, nextUrl) {
     }
 }
 
+export async function getAllDanceAttemptsForVideo(videoId) {
+    const allAttempts = [];
+    let nextUrl = null;
+    let isFirstPage = true;
+
+    while (isFirstPage || nextUrl) {
+        const data = await getDanceAttemptsForVideo(videoId, nextUrl);
+        allAttempts.push(...(data.results || []));
+        nextUrl = data.next;
+        isFirstPage = false;
+    }
+
+    const seen = new Set();
+    return allAttempts.filter((attempt) => {
+        if (seen.has(attempt.id)) return false;
+        seen.add(attempt.id);
+        return true;
+    });
+}
+
 export async function postDanceAttempt(referenceVideoId, frames, videoBlob) {
     try {
         const formData = new FormData();
@@ -415,6 +435,16 @@ export async function getDanceAttemptStatus(attemptId) {
         return response.data;
     } catch (e) {
         console.error("Failed to fetch score status:", e);
+        throw e;
+    }
+}
+
+export async function reanalyzeDanceAttempt(attemptId) {
+    try {
+        const response = await api.post(API_ENDPOINTS.attempt_reanalysis(attemptId));
+        return response.data;
+    } catch (e) {
+        console.error("Failed to reanalyze dance attempt:", e.response?.data ?? e);
         throw e;
     }
 }

@@ -1,6 +1,4 @@
 from dance_attempts.exceptions import (
-    AnalysisRunLimitReached,
-    AttemptNotFailedError,
     VideoNotFoundError,
     VideoNotReadyError,
 )
@@ -11,7 +9,7 @@ from django.db.models import F, OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from typing import Optional
 from django.utils import timezone
-from videos.models import MAX_ANALYSIS_RUNS, AnalysisStatus, Video
+from videos.models import AnalysisStatus, Video
 
 
 def start_attempt_analysis(*, attempt):
@@ -196,25 +194,21 @@ def delete_attempt(*, attempt: DanceAttempt):
 
 def reanalyze_attempt(*, attempt: DanceAttempt) -> DanceAttempt:
     """
-    Resets a failed attempt to PENDING and queues it for analysis again.
-    Counts as a run like the automatic retries: analysis_runs is not reset.
+    Resets any attempt to PENDING and queues it for analysis again.
     """
-    if attempt.status != AnalysisStatus.FAILED:
-        raise AttemptNotFailedError("Only failed attempts can be reanalyzed.")
-    if attempt.analysis_runs >= MAX_ANALYSIS_RUNS:
-        raise AnalysisRunLimitReached("The attempt has used all its analysis runs.")
-
     with transaction.atomic():
         attempt.status = AnalysisStatus.PENDING
         attempt.score = None
         attempt.score_details = None
         attempt.analysis_error_code = None
 
-        attempt.save(update_fields=['status', 'score', 'score_details', 'analysis_error_code'])
+        attempt.save(update_fields=['status', 'score', 'score_details', 'analysis_error_code', 'updated_at'])
 
         transaction.on_commit(
             lambda: start_attempt_analysis(attempt=attempt), 
             robust=True
         )
 
+    attempt.score_diff_previous = None
+    attempt.score_diff_best = None
     return attempt
