@@ -13,7 +13,15 @@ from pathlib import Path
 
 from celery import shared_task
 
-from core.ffmpeg import FFmpegError, FFmpegTimeout, normalize_video, probe_video
+from core.ffmpeg import (
+    ATTEMPT_KEYFRAME_INTERVAL_FRAMES,
+    ATTEMPT_X264_CRF,
+    ATTEMPT_X264_PRESET,
+    FFmpegError,
+    FFmpegTimeout,
+    normalize_video,
+    probe_video,
+)
 from videos.models import NORMALIZE_RETRY_DELAYS_SECONDS, AnalysisError, AnalysisStatus
 from .models import DanceAttempt
 from dance_attempts import services
@@ -108,10 +116,14 @@ def normalize_attempt_recording(self, attempt_id: int):
                 raw_path,
                 output,
                 has_audio=info.has_audio,
+                include_audio=False,
+                preset=ATTEMPT_X264_PRESET,
+                crf=ATTEMPT_X264_CRF,
+                keyframe_interval=ATTEMPT_KEYFRAME_INTERVAL_FRAMES,
                 max_duration_seconds=max_duration,
             )     # the raw file is only read
             services.update_attempt_recording(attempt_id=attempt_id, new_path=output)
-    except FFmpegTimeout as error:      # a busy server: worth another try
+    except FFmpegTimeout as error:      # a busy server can make a good file time out
         raise self.retry(exc=error, countdown=delay)
     except FFmpegError:                 # ffmpeg refused the file: the same file would fail again
         logger.exception('Recording of attempt %s could not be normalized', attempt_id)

@@ -12,11 +12,13 @@ Dance attempts API. Routes (registered in zpi_app/urls.py):
 import mimetypes
 
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import viewsets, mixins, status
 
 from . import services
+from .models import DanceAttempt
 from .serializers import DanceAttemptDetailSerializer, DanceAttemptSerializer, DanceAttemptUploadSerializer
 from core.validators import parse_positive_int_param
 from core.streaming import range_file_response
@@ -102,14 +104,24 @@ class DanceAttemptViewSet(
     @action(detail=True, methods=['get'])
     def status(self, request, pk=None):
         """GET /api/dance-attempts/{id}/status/"""
-        attempt = self.get_object()
-        return Response({'status': attempt.status}, status=status.HTTP_200_OK)
+        attempt = get_object_or_404(
+            DanceAttempt.objects.filter(user=request.user).only('id', 'status', 'is_normalized'),
+            pk=pk,
+        )
+        return Response(
+            {'status': attempt.status, 'is_normalized': attempt.is_normalized},
+            status=status.HTTP_200_OK,
+        )
 
     @action(detail=True, methods=['get'])
     def stream(self, request, pk=None):
         """GET /api/dance-attempts/{id}/stream/: my recording, with Range support so the player can seek."""
-        # get_object() only finds my own attempts, so someone else's attempt is 404 (recordings are private).
-        attempt = self.get_object()
+        # Filter by user so someone else's attempt is 404 (recordings are private),
+        # and only fetch the fields needed for streaming (skipping json_analysis / score_details / subqueries).
+        attempt = get_object_or_404(
+            DanceAttempt.objects.filter(user=request.user).only('id', 'recording', 'reference_title'),
+            pk=pk,
+        )
         if not attempt.recording:
             raise Http404
         file_name = attempt.recording.name
