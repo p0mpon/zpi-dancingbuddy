@@ -1,0 +1,22 @@
+.attempt-score-highlight {
+    color: var(--yellow-3);
+}
+
+.attempt-analysis-btn {
+    background-color: var(--purple-5) !important;
+    color: var(--white) !important;
+    border: 0;
+    transition: background-color 0.15s ease;
+}
+
+.btn.attempt-action-btn:hover,
+.btn.attempt-action-btn:focus-visible,
+.btn.attempt-action-btn:active,
+.btn.attempt-action-btn:disabled {
+    background-color: var(--purple-4);
+    color: var(--white);
+}
+
+.attempt-divider {
+    border-bottom: 1px solid var(--purple-6);
+}

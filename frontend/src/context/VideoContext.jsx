@@ -1,10 +1,6 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import {
-    getDanceAttemptsForVideo,
-    getAllDanceAttemptsForVideo,
-    reanalyzeDanceAttempt,
-} from "../api/calls";
-import {VIDEO_FETCH_CONFIGS} from "../config/video_fetch_config";
+import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
+import {getAllDanceAttemptsForVideo, getDanceAttemptsForVideo, reanalyzeDanceAttempt,} from "../api/calls";
+import {VIDEO_LIST_CONFIGS} from "../config/video_list_config";
 
 const VideoContext = createContext(null);
 const ATTEMPTS_POLL_INTERVAL_MS = 2000;
@@ -19,7 +15,7 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
     const [reanalyzeProgress, setReanalyzeProgress] = useState({ completed: 0, total: 0 });
     const [reanalyzeError, setReanalyzeError] = useState(null);
 
-    const config = VIDEO_FETCH_CONFIGS[mode] || VIDEO_FETCH_CONFIGS.general;
+    const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
     const {getVideoDetails, getFullVideo} = config;
 
     const attemptsRef = useRef(attempts);
@@ -63,10 +59,10 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
             .finally(() => { if (isMounted) setLoadingAttempts(false); });
 
         return () => { isMounted = false; };
-    }, [videoId]);
+    }, [videoId, getDanceAttemptsForVideo]);
 
-    const refreshVideo = useCallback(async (videoId) => {
-        const idToFetch = videoId ?? currentVideo?.id;
+    const refreshVideo = useCallback(async (refreshedVideoId) => {
+        const idToFetch = refreshedVideoId ?? currentVideo?.id;
         if (!idToFetch) return null;
 
         try {

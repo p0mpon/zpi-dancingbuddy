@@ -1,0 +1,48 @@
+.gradient-search {
+    border-radius: 8px;
+    border: 2px solid var(--purple-6);
+    overflow: hidden;
+    background-image: linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--purple-6) 100%, transparent) 0%,
+            color-mix(in srgb, var(--purple-6) 0%, transparent) 100%
+    );
+}
+
+.gradient-search .form-control {
+    height: 100%;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    color: var(--purple-6);
+    box-shadow: none;
+}
+
+.gradient-search .form-control::placeholder {
+    color: var(--purple-6);
+    opacity: 0.7;
+}
+
+.gradient-search .form-control:focus {
+    background-color: transparent;
+    color: var(--yellow-3);
+    box-shadow: none;
+}
+
+.gradient-search .gradient-search-btn {
+    height: 100%;
+    background-color: transparent;
+    border: none;
+    border-left: 1px solid color-mix(in srgb, var(--purple-6) 40%, transparent);
+    color: var(--purple-6);
+}
+
+.gradient-search .gradient-search-btn:hover,
+.gradient-search .gradient-search-btn:focus {
+    background-color: color-mix(in srgb, var(--purple-6) 15%, transparent);
+    color: var(--yellow-3);
+}
+
+.gradient-search:focus-within {
+    border-color: var(--yellow-3);
+}

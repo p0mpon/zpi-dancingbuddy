@@ -1,0 +1,41 @@
+.user-menu__dropdown.dropdown-menu {
+    background-color: var(--black);
+    border: 1px solid color-mix(in srgb, var(--purple-3) 65%, transparent);
+    border-radius: 12px;
+    padding: 6px;
+    min-width: 200px;
+    color: var(--purple-6);
+}
+
+.user-menu__dropdown .dropdown-header {
+    color: color-mix(in srgb, var(--purple-6) 70%, transparent);
+    padding: 6px 12px;
+}
+
+.user-menu__dropdown .dropdown-divider {
+    border-top-color: color-mix(in srgb, var(--purple-4) 40%, transparent);
+    margin: 6px 0;
+}
+
+.user-menu__dropdown .dropdown-item {
+    color: var(--purple-6);
+    border-radius: 8px;
+    padding: 8px 12px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.user-menu__dropdown .dropdown-item:hover,
+.user-menu__dropdown .dropdown-item:focus {
+    background-color: var(--hover-surface);
+    color: var(--hover-accent-text);
+}
+
+.user-menu__dropdown .user-menu__logout {
+    color: var(--red);
+}
+
+.user-menu__dropdown .user-menu__logout:hover,
+.user-menu__dropdown .user-menu__logout:focus {
+    background-color: color-mix(in srgb, var(--red) 18%, transparent);
+    color: var(--red);
+}

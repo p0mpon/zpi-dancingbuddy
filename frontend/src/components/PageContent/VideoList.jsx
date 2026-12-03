@@ -1,16 +1,19 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Badge, Button, Col, Row, Spinner} from 'react-bootstrap';
+import {Button, Col, Row, Spinner} from 'react-bootstrap';
 import {Film} from 'react-bootstrap-icons';
 import {useNavigate} from "react-router-dom";
 import useInfiniteScroll from "../../hooks/useInfiniteScroll";
-import VideoCard from "../../components/PageContent/VideoCard";
 import {VIDEO_LIST_CONFIGS} from "../../config/video_list_config";
 import useVideoListParams from "../../hooks/useVideoListParams";
+import EditorModal from "../Modals/VideoUpdateModals/EditorModal";
+import {VideoProvider} from "../../context/VideoContext";
+import {useHashChange} from "../../hooks/useHashChange";
+import VideoPreviewModal from "../Modals/PreviewModals/VideoPreviewModal/VideoPreviewModal";
 
 
 export default function VideoList({mode}) {
     const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
-    const { fetchFunction, VideoModal } = config;
+    const {fetchFunction, VideoCard} = config;
 
     const { query, sort, activeFilters, serializedParams, setQuery } = useVideoListParams();
 
@@ -21,6 +24,7 @@ export default function VideoList({mode}) {
     const [selectedVideo, setSelectedVideo] = useState(null);
     const [nextUrl, setNextUrl] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
+    const [editingVideo, setEditingVideo] = useState(null);
 
     const buildRequestParams = useCallback(
         (pageNextUrl = null) => ({
@@ -77,24 +81,32 @@ export default function VideoList({mode}) {
 
     const { loaderRef, isLoadingMore } = useInfiniteScroll(fetchNextPage, !!nextUrl);
 
-    useEffect(() => {
-        const handleHashChange = () => {
-            const hash = window.location.hash;
-            if (hash.startsWith("#preview-")) {
-                const videoId = parseInt(hash.replace("#preview-", ""), 10);
-                setSelectedVideo((prev) => {
-                    if (prev && prev.id === videoId) return prev;
-                    return videos.find((v) => v.id === videoId) || null;
-                });
-            } else {
-                setSelectedVideo(null);
-            }
-        };
+    const syncFromHash = useCallback(() => {
+        const hash = window.location.hash;
 
-        handleHashChange();
-        window.addEventListener("hashchange", handleHashChange);
-        return () => window.removeEventListener("hashchange", handleHashChange);
+        if (hash.startsWith("#preview-")) {
+            const videoId = Number(hash.replace("#preview-", ""));
+            const match = Number.isInteger(videoId)
+                ? videos.find((v) => String(v.id) === String(videoId)) || null
+                : null;
+
+            setSelectedVideo((prev) => (prev?.id === match?.id ? prev : match));
+            setEditingVideo(null);
+        } else if (hash.startsWith("#edit-")) {
+            const videoId = Number(hash.replace("#edit-", ""));
+            const match = Number.isInteger(videoId)
+                ? videos.find((v) => String(v.id) === String(videoId)) || null
+                : null;
+
+            setEditingVideo((prev) => (prev?.id === match?.id ? prev : match));
+            setSelectedVideo(null);
+        } else {
+            setSelectedVideo(null);
+            setEditingVideo(null);
+        }
     }, [videos]);
+
+    useHashChange(syncFromHash);
 
     const resetSearch = () => setQuery("");
 
@@ -107,6 +119,15 @@ export default function VideoList({mode}) {
         setSelectedVideo(null);
     };
 
+    const showEdit = (video) => {
+        window.location.hash = `edit-${video.id}`;
+    };
+
+    const closeEdit = () => {
+        window.history.pushState(null, "", window.location.pathname + window.location.search);
+        setEditingVideo(null);
+    };
+
     const handleVideoUpdated = useCallback((updatedVideo) => {
         setVideos((prev) =>
             prev.map((v) => (v.id === updatedVideo.id ? { ...v, ...updatedVideo } : v))
@@ -114,17 +135,21 @@ export default function VideoList({mode}) {
         setSelectedVideo((prev) =>
             prev && prev.id === updatedVideo.id ? { ...prev, ...updatedVideo } : prev
         );
+        setEditingVideo((prev) =>
+            prev && prev.id === updatedVideo.id ? {...prev, ...updatedVideo} : prev
+        );
     }, []);
 
     const handleVideoDeleted = useCallback((videoId) => {
         setVideos((prev) => prev.filter((v) => v.id !== videoId));
         setTotalCount((prev) => Math.max(0, prev - 1));
         setSelectedVideo((prev) => (prev && prev.id === videoId ? null : prev));
+        setEditingVideo((prev) => (prev && prev.id === videoId ? null : prev));
         if (window.location.hash === `#preview-${videoId}`) {
             window.history.replaceState(null, "", window.location.pathname + window.location.search);
         }
     }, []);
-    
+
     const switchToVideo = () => {
         if (!selectedVideo) return;
         navigate("/video/" + selectedVideo.id, {
@@ -153,10 +178,17 @@ export default function VideoList({mode}) {
                 </div>
             ) : (
                 <>
-                    <Row xs={1} md={2} lg={3} className="g-4">
+                    <Row xs={1} className="g-3">
                         {videos.map((video) => (
-                            <Col>
-                                <VideoCard key={video.id} mode={mode} video={video} showPreview={showPreview} onVideoUpdated={handleVideoUpdated} />
+                            <Col key={video.id}>
+                                <VideoCard
+                                    mode={mode}
+                                    video={video}
+                                    showPreview={showPreview}
+                                    onVideoUpdated={handleVideoUpdated}
+                                    onVideoEdit={showEdit}
+                                    onVideoDelete={handleVideoDeleted}
+                                />
                             </Col>
                         ))}
                     </Row>
@@ -171,13 +203,29 @@ export default function VideoList({mode}) {
                 </>
             )}
             {selectedVideo && (
-                <VideoModal
-                    previewVideo={selectedVideo}
-                    onHide={closePreview}
-                    switchToVideoView={switchToVideo}
+                <VideoProvider
+                    mode={mode}
+                    videoId={selectedVideo.id}
                     onVideoUpdated={handleVideoUpdated}
                     onVideoDelete={handleVideoDeleted}
-                />
+                    onCloseModal={closePreview}>
+                    <VideoPreviewModal
+                        previewVideo={selectedVideo}
+                        switchToVideoView={switchToVideo}
+                        tabs={config.previewTabs}
+                    />
+                </VideoProvider>
+            )}
+
+            {editingVideo && (
+                <VideoProvider
+                    mode={'user_specific'}
+                    videoId={editingVideo.id}
+                    onVideoUpdated={handleVideoUpdated}
+                    onVideoDelete={handleVideoDeleted}
+                    onCloseModal={closeEdit}>
+                    <EditorModal/>
+                </VideoProvider>
             )}
         </>
     )

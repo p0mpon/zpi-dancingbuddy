@@ -1,15 +1,15 @@
-import {Routes, Route} from 'react-router-dom';
+import {Route, Routes} from 'react-router-dom';
 
 import AuthLayout from '../layouts/AuthLayout';
 
-import UserDashboard from "../pages/UserDashboard";
+import UserDashboard from "../pages/UserDashboard/UserDashboard";
 import {LoginPage} from "../pages/Auth/LoginPage";
 import RegisterPage from "../pages/Auth/RegisterPage";
 import MainLayout from "../layouts/MainLayout";
 import LoginRequiredRoute from "./LoginRequiredRoute";
 import {Logout} from "../pages/Auth/Logout";
-import Practice from "../pages/Practice";
-import Score from "../pages/Score";
+import Practice from "../pages/Practice/Practice";
+import Score from "../pages/Score/Score";
 import LearningLayout from "../layouts/LearningLayout";
 import VideoListPage from "../pages/VideoListPage";
 
@@ -19,6 +19,8 @@ export default function AppRoutes() {
             <Route element={<MainLayout showSearch={true}/>}>
                 <Route path="/" element={<VideoListPage mode="general"/>}/>
                 <Route element={<LoginRequiredRoute/>}>
+                    <Route path="/liked" element={<VideoListPage mode="liked_videos"/>}/>
+                    <Route path="/played" element={<VideoListPage mode="played_videos"/>}/>
                     <Route path="/my-videos" element={<VideoListPage mode="user_specific"/>}/>
                 </Route>
             </Route>

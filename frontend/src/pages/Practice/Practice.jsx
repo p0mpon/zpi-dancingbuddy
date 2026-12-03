@@ -1,15 +1,17 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Modal, Spinner} from 'react-bootstrap';
 import {useLocation, useNavigate, useParams} from "react-router-dom";
-import CameraRecorder from '../components/CameraHandlers/CameraRecorder';
-import { postDanceAttempt, getVideoAnalysis, getDanceAttemptStatus } from "../api/calls";
+import CameraRecorder from '../../components/CameraHandlers/CameraRecorder';
+import {getDanceAttemptStatus, getVideoAnalysis, postDanceAttempt} from "../../api/calls";
 import {
-    LIVE_THRESHOLDS,
     compareLiveFrames,
     computeLiveActivityGate,
     getTimestampWeight,
-} from '../components/CameraHandlers/LiveScoring';
-import {VIDEO_FETCH_CONFIGS} from "../config/video_fetch_config";
+    LIVE_THRESHOLDS,
+} from '../../components/CameraHandlers/LiveScoring';
+import {VIDEO_LIST_CONFIGS} from "../../config/video_list_config";
+import {SCORES_TABLE} from "../../config/dance_scoring";
+import './Practice.css'
 
 // Adjust this value to change how long the "Perfect! / Great!" text stays on screen (in milliseconds)
 const FEEDBACK_COOLDOWN_MS = 800;
@@ -18,12 +20,21 @@ const LIVE_OFFSET_MIN_SEC = -0.30;
 const LIVE_OFFSET_MAX_SEC = 0.40;
 const LIVE_OFFSET_EMA_ALPHA = 0.2;
 
+function SegmentedRingLoader({label}) {
+    return (
+        <div className="d-flex flex-column align-items-center justify-content-center gap-3">
+            <div className="practice-ring-spinner" role="status" aria-hidden="true"/>
+            <div className="practice-status-label">{label}</div>
+        </div>
+    );
+}
+
 export default function Practice() {
     const { id } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
 
-    const config = VIDEO_FETCH_CONFIGS.user_specific;
+    const config = VIDEO_LIST_CONFIGS.user_specific;
     const {getVideoDetails, getFullVideo} = config;
 
     const referenceVideoRef = useRef(null);
@@ -322,9 +333,10 @@ export default function Practice() {
                                 const averageScore = rawAverage * activityGate;
 
                                 let newFeedback = "";
-                                if (averageScore >= 0.85) newFeedback = "Perfect!";
-                                else if (averageScore >= 0.70) newFeedback = "Great!";
-                                else if (averageScore >= 0.50) newFeedback = "Good";
+
+                                if (averageScore >= SCORES_TABLE.perfect) newFeedback = "Perfect!";
+                                else if (averageScore >= SCORES_TABLE.great) newFeedback = "Great!";
+                                else if (averageScore >= SCORES_TABLE.good) newFeedback = "Good";
 
                                 if (newFeedback !== "" && feedbackOverlayRef.current) {
                                     feedbackOverlayRef.current.innerText = newFeedback;
@@ -399,18 +411,23 @@ export default function Practice() {
         }
     }, [videoId, navigate, resetReferenceVideo]);
 
+    const handleExitClick = () => {
+    };
+    const handleRestartClick = () => {
+    };
+
     if (!videoId) return <div className="p-5 text-danger">Video not found!</div>;
     if (!currentVideo && statusError) return <div className="p-5 text-danger">{statusError}</div>;
     if (!currentVideo) {
         return (
-            <div className="vh-100 bg-black d-flex justify-content-center align-items-center">
-                <Spinner animation="border" variant="primary" />
+            <div className="vh-100 d-flex justify-content-center align-items-center practice-status-overlay">
+                <SegmentedRingLoader label="Loading dance..."/>
             </div>
         );
     }
 
     return (
-        <div className="position-relative w-100 bg-black overflow-hidden rounded-bottom-4" style={{ height: '100vh' }}>
+        <div className="practice-page-wrapper rounded-bottom-4">
             <video
                 ref={referenceVideoRef}
                 src={currentVideo.file}
@@ -455,55 +472,71 @@ export default function Practice() {
             )}
 
             {practiceState === 'processing' && (
-                <div className="position-absolute top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center bg-dark bg-opacity-75 z-3">
-                    <div className="text-center text-white">
-                        <Spinner animation="border" style={{ width: '5rem', height: '5rem' }} className="mb-4 text-primary" />
-                        <h2 className="fw-bold">Processing your dance...</h2>
-                    </div>
+                <div
+                    className="position-absolute top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center practice-status-overlay">
+                    <SegmentedRingLoader label="Grading your dance..."/>
                 </div>
             )}
+
+            <button
+                type="button"
+                className="practice-corner-btn practice-corner-btn--left"
+                onClick={handleExitClick}
+            >
+                ← Exit dance
+            </button>
+
+            <button
+                type="button"
+                className="practice-corner-btn practice-corner-btn--right"
+                onClick={handleRestartClick}
+            >
+                ↻ Restart dance
+            </button>
 
             <Modal
                 show={practiceState === 'idle'}
                 backdrop="static"
                 keyboard={false}
                 centered
-                contentClassName="bg-black text-light border border-secondary rounded-4 shadow-lg"
+                className="practice-start-modal"
             >
                 <Modal.Header>
-                    <Modal.Title className="fw-bold">{currentVideo.title}</Modal.Title>
+                    <Modal.Title>{currentVideo.title}</Modal.Title>
                 </Modal.Header>
-                <Modal.Body className="text-center py-5">
+                <Modal.Body className="text-center py-4 px-4">
                     {statusError ? (
                         <div className="alert alert-danger mb-4 text-start" style={{ fontSize: '0.9rem' }}>
                             <strong>Error:</strong> <br/>
                             {statusError}
                         </div>
                     ) : (
-                        <h5 className="mb-4">Get into position!</h5>
+                        <h5 className="mb-4 fw-semibold">Get into position!</h5>
                     )}
 
                     <Button
-                        variant="primary"
-                        size="lg"
-                        className="px-5 rounded-pill shadow-sm"
+                        className="practice-start-btn shadow-sm"
                         onClick={handleStartPractice}
                         disabled={!isCameraReady || !referenceAnalysis}
                     >
                         {cameraError ? (
-                            <span className="text-danger">Camera unavailable. Check permissions.</span>
+                            <span className="text-danger fs-6">Camera unavailable. Check permissions.</span>
                         ) : isCameraReady && referenceAnalysis ? (
-                            'Start Practice'
+                            'Start practice'
                         ) : (
-                            <>
+                            <span className="fs-6 d-inline-flex align-items-center">
                                 <Spinner size="sm" className="me-2"/>
                                 {isCameraReady ? 'Analyzing video on server...' : 'Initializing Camera...'}
-                            </>
+                            </span>
                         )}
                     </Button>
                 </Modal.Body>
-                <Modal.Footer className="border-0 justify-content-center pb-4">
-                    <Button variant="link" className="text-secondary text-decoration-none" onClick={() => navigate(-1)}>
+                <Modal.Footer className="border-0 justify-content-center pt-0 pb-4">
+                    <Button
+                        variant="link"
+                        className="practice-cancel-link"
+                        onClick={() => navigate(-1)}
+                    >
                         Cancel & go back
                     </Button>
                 </Modal.Footer>
