@@ -1,0 +1,134 @@
+.practice-page-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    background: transparent;
+}
+
+.practice-status-overlay {
+    background: rgba(14, 12, 20, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 20;
+}
+
+.practice-ring-spinner {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: conic-gradient(
+            from 18deg,
+            var(--yellow-3) 0deg 54deg,
+            transparent 54deg 90deg,
+            var(--yellow-3) 90deg 144deg,
+            transparent 144deg 180deg,
+            var(--yellow-3) 180deg 234deg,
+            transparent 234deg 270deg,
+            var(--yellow-3) 270deg 324deg,
+            transparent 324deg 360deg
+    );
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+    animation: practiceSpin 1.15s linear infinite;
+}
+
+@keyframes practiceSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.practice-status-label {
+    color: var(--white);
+    font-size: 1.15rem;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+}
+
+.practice-start-modal .modal-content {
+    background-color: color-mix(in srgb, var(--black) 90%, transparent 10%);
+    color: var(--white);
+    border: 1px solid var(--purple-2);
+    border-radius: 12px;
+    box-shadow: 0 0 28px color-mix(in srgb, var(--purple-4) 90%, transparent 10%), 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+.practice-start-modal .modal-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 1rem 1.35rem;
+}
+
+.practice-start-modal .modal-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.practice-start-btn {
+    background-color: var(--yellow-1) !important;
+    color: var(--white) !important;
+    border-radius: 8px !important;
+    padding: 0.65rem 1.75rem !important;
+    font-size: 1.25rem !important;
+    font-weight: 600 !important;
+    transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.practice-start-btn:hover:not(:disabled) {
+    background-color: var(--yellow-2, #5e5b2b) !important;
+    transform: translateY(-1px);
+}
+
+.practice-start-btn:disabled {
+    opacity: 0.65;
+}
+
+.practice-cancel-link {
+    color: var(--purple-6) !important;
+    font-size: 0.85rem;
+    text-decoration: none !important;
+}
+
+.practice-cancel-link:hover {
+    color: var(--white) !important;
+}
+
+.practice-corner-btn {
+    position: fixed;
+    bottom: 20px;
+    z-index: 25;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--white);
+    background-color: rgba(24, 23, 28, 0.88);
+    border: 1px solid var(--purple-2);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.15s ease, border-color 0.18s ease;
+}
+
+.practice-corner-btn:hover {
+    background-color: var(--red);
+    transform: translateY(-1px);
+}
+
+.practice-corner-btn--left {
+    left: 20px;
+}
+
+.practice-corner-btn--right {
+    right: 20px;
+    background-color: var(--yellow-1);
+}
+
+.practice-corner-btn--right:hover {
+    background-color: var(--yellow-2);
+}

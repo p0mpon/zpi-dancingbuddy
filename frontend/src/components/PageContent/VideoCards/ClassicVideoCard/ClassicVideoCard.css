@@ -1,0 +1,165 @@
+.classic-video-card {
+    background-color: var(--black) !important;
+    border-radius: 12px;
+    height: 240px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+}
+
+.classic-video-card:hover {
+    background-color: color-mix(in srgb, var(--purple-2) 40%, var(--black)) !important;
+}
+
+.classic-video-card__inner {
+    height: 100%;
+    padding: 12px;
+    gap: 18px;
+    min-width: 0;
+}
+
+.classic-video-card__thumb {
+    height: 100%;
+    aspect-ratio: 16 / 9;
+    width: calc((240px - 24px) * 16 / 9);
+    flex: 0 0 calc((240px - 24px) * 16 / 9);
+    background-color: var(--black);
+    border: 3px solid var(--black);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+}
+
+.classic-video-card__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 5px;
+}
+
+.classic-video-card__thumb>div {
+    width: 100%;
+    height: 100%;
+    background-color: var(--black);
+    border-radius: 5px;
+}
+
+@media (max-width: 767px) {
+    .classic-video-card {
+        height: auto;
+    }
+
+    .classic-video-card__thumb {
+        width: 100%;
+        flex: 0 0 auto;
+        height: auto;
+        aspect-ratio: 16 / 9;
+    }
+}
+
+.classic-video-card__body {
+    padding: 2px 4px;
+}
+
+.classic-video-card__title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--white);
+}
+
+.classic-video-card__difficulty-badge,
+.classic-video-card__private-badge,
+.classic-video-card__by-you-chip {
+    color: var(--white);
+    font-weight: 500;
+    border-radius: 6px;
+    line-height: 1.2;
+}
+
+.classic-video-card__difficulty-badge {
+    background-color: var(--difficulty-badge-color);
+    font-size: 0.85rem;
+    padding: 3px 10px;
+}
+
+.classic-video-card__private-badge {
+    background-color: var(--visibility-badge-color);
+    font-size: 0.82rem;
+    padding: 3px 9px;
+}
+
+.classic-video-card__by-you-chip {
+    background-color: var(--your-video-badge-color);
+    font-size: 0.78rem;
+    padding: 3px 9px;
+}
+
+.classic-video-card__author-row {
+    font-size: 1rem;
+    color: var(--white);
+}
+
+.classic-video-card__author-name {
+    color: #facc15;
+    font-weight: 500;
+}
+
+.classic-video-card__meta-line {
+    font-size: 0.95rem;
+    color: var(--white);
+    min-width: 0;
+    width: 100%;
+}
+
+.classic-video-card__meta-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.classic-video-card__like-btn {
+    color: var(--white);
+}
+
+.classic-video-card__heart-icon {
+    color: var(--yellow-3);
+}
+
+.classic-video-card__heart-icon-filled {
+    color: var(--yellow-3);
+}
+
+.classic-video-card__likes-count {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #e5e7eb;
+}
+
+.classic-video-card__play-cta {
+    color: var(--yellow-3);
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.classic-video-card__play-cta {
+    color: var(--yellow-3) !important;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    background: transparent;
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.classic-video-card__play-cta:hover {
+    color: var(--yellow-3) !important;
+    filter: brightness(1.2);
+    transform: scale(1.05);
+}
+
+.min-w-0 {
+    min-width: 0;
+}

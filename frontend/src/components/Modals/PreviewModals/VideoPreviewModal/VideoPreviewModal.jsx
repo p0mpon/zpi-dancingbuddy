@@ -1,0 +1,155 @@
+import React, {useState} from 'react';
+import {Button, Col, Modal, Row, Tab, Tabs} from 'react-bootstrap';
+import {Heart, HeartFill, PlayFill, XLg} from 'react-bootstrap-icons';
+import {useVideo} from "../../../../context/VideoContext";
+import {formatDate} from "../../../../utils/date_time_format";
+import './VideoPreviewModal.css'
+import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
+
+export default function VideoPreviewModal({switchToVideoView, tabs}) {
+    const [activeTab, setActiveTab] = useState(tabs[0].eventKey);
+    const {currentVideo, attempts, onCloseModal} = useVideo();
+
+    const [isVertical, setIsVertical] = useState(false);
+
+    const handleLoadedMetadata = (e) => {
+        const {videoWidth, videoHeight} = e.currentTarget;
+        if (videoWidth && videoHeight) {
+            setIsVertical(videoHeight > videoWidth);
+        }
+    };
+
+    const bestScore = attempts.length > 0
+        ? Math.max(...attempts.filter((a) => a.status === 'done' && a.score != null).map((a) => a.score), -Infinity)
+        : null;
+    const bestAttempt = attempts.find((a) => a.score === bestScore) || (attempts.length > 0 ? attempts[0] : null);
+
+    return (
+        <Modal
+            show={true}
+            onHide={onCloseModal}
+            centered
+            size="lg"
+            dialogClassName="preview-modal-box"
+            contentClassName="preview-modal-content rounded-4 overflow-hidden"
+        >
+            {currentVideo && (
+                <>
+                    <Modal.Header
+                        className="preview-modal-header d-flex align-items-center justify-content-between px-4 pt-3 pb-3">
+                        <div className="d-flex align-items-center gap-3 flex-wrap">
+                            <h5 className="preview-modal-title mb-0 fw-bold">
+                                {currentVideo.title}
+                            </h5>
+                            {currentVideo.difficulty && (
+                                <span className="preview-difficulty-badge">
+                                    {getOptionLabel(DIFFICULTY_OPTIONS, currentVideo.difficulty)}
+                                </span>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            className="preview-close-btn ms-auto"
+                            onClick={onCloseModal}
+                            aria-label="Close"
+                        >
+                            <XLg size={16} strokeWidth={2.2} />
+                        </button>
+                    </Modal.Header>
+
+                    <Modal.Body className="preview-modal-body p-0">
+                        <Row className="preview-modal-row g-0">
+                            <Col md={8} className="preview-tabs-col d-flex flex-column px-4 pt-3 pb-4">
+                                <Tabs
+                                    id="preview-details"
+                                    activeKey={activeTab}
+                                    onSelect={(tab) => setActiveTab(tab)}
+                                    className="preview-tabs mb-3 flex-shrink-0"
+                                >
+                                    {tabs.map(({ eventKey, title, Component }) => (
+                                        <Tab key={eventKey} eventKey={eventKey} title={title} tabClassName="tab-format">
+                                            <Component />
+                                        </Tab>
+                                    ))}
+                                </Tabs>
+                            </Col>
+
+                            <Col md={4} className="preview-sidebar-col d-flex flex-column px-4 pt-3 pb-4">
+                                <div
+                                    className={`ratio ${
+                                        isVertical ? "ratio-9x16" : "ratio-16x9"
+                                    } preview-video-box rounded-3 overflow-hidden mb-3 flex-shrink-0 bg-dark`}
+                                >
+                                    <video
+                                        key={currentVideo.file}
+                                        src={currentVideo.file}
+                                        controls
+                                        autoPlay
+                                        muted
+                                        poster={currentVideo.thumbnail_url}
+                                        onLoadedMetadata={handleLoadedMetadata}
+                                        className={`w-100 h-100 ${
+                                            isVertical ? "object-fit-contain" : "object-fit-cover"
+                                        }`}
+                                    />
+                                </div>
+
+                                <div className="d-flex align-items-start justify-content-between mb-3">
+                                    <button
+                                        type="button"
+                                        className="preview-like-btn p-0 border-0 bg-transparent"
+                                        aria-label="Like video"
+                                    >
+                                        {currentVideo.is_liked ? (
+                                            <HeartFill size={22} />
+                                        ) : (
+                                            <Heart size={22} />
+                                        )}
+                                    </button>
+
+                                    <div className="d-flex flex-column align-items-end gap-1 preview-stats">
+                                        <span className="d-inline-flex align-items-center gap-2">
+                                            {Number(currentVideo.likes_count || 0).toLocaleString()}
+                                            <Heart size={14} />
+                                        </span>
+                                        {currentVideo.times_played != null && (
+                                            <span className="d-inline-flex align-items-center gap-2">
+                                                {currentVideo.times_played}
+                                                <PlayFill size={14} />
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {bestAttempt && (
+                                    <div className="mb-3">
+                                        <div className="preview-score-label fw-semibold">
+                                            Best score:
+                                        </div>
+                                        <div className="preview-score-value fw-bold">
+                                            {bestAttempt.status === 'done' ? bestAttempt.score : "Processing"}
+                                        </div>
+                                        <div className="preview-score-date">
+                                            {formatDate(bestAttempt.created_at)}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="mt-auto pt-3">
+                                    <Button
+                                        type="button"
+                                        className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
+                                        onClick={switchToVideoView}
+                                    >
+                                        <PlayFill size={20}/>
+                                        <span>Practice!</span>
+                                    </Button>
+                                </div>
+                            </Col>
+                        </Row>
+                    </Modal.Body>
+                </>
+            )}
+        </Modal>
+    );
+}
