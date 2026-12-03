@@ -64,7 +64,7 @@ export default function Practice() {
     const [practiceState, setState] = useState('idle');
     const practiceStateRef = useRef(practiceState);
     const [countdown, setCountdown] = useState(3);
-    const [isMirrored, setIsMirrored] = useState(false);
+    const [isMirrored, setIsMirrored] = useState(true);
     const isMirroredRef = useRef(isMirrored);
 
     const [referenceAnalysis, setReferenceAnalysis] = useState(null);
@@ -343,6 +343,7 @@ export default function Practice() {
                                 if (averageScore >= SCORES_TABLE.perfect) newFeedback = "Perfect!";
                                 else if (averageScore >= SCORES_TABLE.great) newFeedback = "Great!";
                                 else if (averageScore >= SCORES_TABLE.good) newFeedback = "Good";
+                                else newFeedback = "Miss";
 
                                 if (newFeedback !== "" && feedbackOverlayRef.current) {
                                     feedbackOverlayRef.current.innerText = newFeedback;
@@ -533,7 +534,7 @@ export default function Practice() {
                                 className="fw-semibold"
                             />
                             <div className="practice-mirror-hint small mt-1">
-                                Flip the instructor video horizontally to practice and be scored on the mirror reflection of the dance.
+                                Flip the instructor video horizontally so movements match your camera view (recommended for unmirrored videos).
                             </div>
                         </div>
                     </div>
