@@ -6,6 +6,9 @@
     --score-high-color: var(--green-light);
 
     --score-perfect-color: var(--purple-6);
+
+    height: 100vh;
+    overflow: hidden;
 }
 
 .overall-score-value.score-tier--low {
