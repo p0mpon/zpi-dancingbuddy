@@ -24,7 +24,7 @@ const sleep = (ms, signal) =>
             clearTimeout(timer);
             reject(new DOMException('Aborted', 'AbortError'));
         };
-        signal?.addEventListener('abort', onAbort, { once: true });
+        signal?.addEventListener('abort', onAbort, {once: true});
     });
 
 const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
@@ -34,7 +34,7 @@ const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
 
     const controller = new AbortController();
     const onOuterAbort = () => controller.abort();
-    outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+    outerSignal?.addEventListener('abort', onOuterAbort, {once: true});
 
     try {
         const response = await fetch(streamUrl, {
@@ -80,10 +80,10 @@ const getScoredFrames = (data) => {
     const rawFrames = Array.isArray(data?.score_details)
         ? data.score_details
         : Array.isArray(data?.score_details?.frames)
-          ? data.score_details.frames
-          : Array.isArray(data?.frames)
-            ? data.frames
-            : [];
+            ? data.score_details.frames
+            : Array.isArray(data?.frames)
+                ? data.frames
+                : [];
 
     return rawFrames
         .filter((f) => Number.isFinite(Number(f?.timestamp_sec)))
@@ -126,10 +126,10 @@ const waitForSeeked = (videoEl, timeoutMs = 1500) =>
         };
 
         const timer = setTimeout(finish, timeoutMs);
-        videoEl.addEventListener('seeked', finish, { once: true });
+        videoEl.addEventListener('seeked', finish, {once: true});
     });
 
-function ScoreDeltaBadge({ delta }) {
+function ScoreDeltaBadge({delta}) {
     if (delta === null || !Number.isFinite(delta)) {
         return <span className="delta-badge delta-badge--neutral">—</span>;
     }
@@ -157,7 +157,7 @@ function ScoreDeltaBadge({ delta }) {
 }
 
 export default function Score() {
-    const { attemptId } = useParams();
+    const {attemptId} = useParams();
     const navigate = useNavigate();
 
     const [scoreData, setScoreData] = useState(null);
@@ -257,7 +257,7 @@ export default function Score() {
                     isMounted &&
                     !abortController.signal.aborted &&
                     (fetchedAttempt?.status === 'pending' || fetchedAttempt?.status === 'processing')
-                ) {
+                    ) {
                     await sleep(ANALYSIS_POLL_INTERVAL_MS, abortController.signal);
                     fetchedAttempt = await getPastDanceAttempt(attemptId);
                 }
@@ -440,7 +440,7 @@ export default function Score() {
     if (isLoading) {
         return (
             <div className="vh-100 bg-black d-flex justify-content-center align-items-center">
-                <Spinner animation="border" variant="primary" />
+                <Spinner animation="border" variant="primary"/>
             </div>
         );
     }
@@ -475,8 +475,8 @@ export default function Score() {
     const controlsDisabled = isNormalizingVideo || (!userVideoUrl && !instructorVideoUrl);
 
     return (
-        <div className="min-vh-100 text-light p-4 d-flex flex-column attempt-page-wrapper">
-            <div className="container-fluid flex-grow-1 d-flex flex-column" style={{ maxWidth: '1400px' }}>
+        <div className="text-light p-4 d-flex flex-column attempt-page-wrapper">
+            <div className="container-fluid flex-grow-1 d-flex flex-column" style={{maxWidth: '1400px'}}>
                 <div className="d-flex justify-content-between align-items-center mb-3">
                     <Button
                         size="sm"

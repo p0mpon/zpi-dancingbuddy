@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Button, Col, Row, Spinner} from 'react-bootstrap';
 import {Film} from 'react-bootstrap-icons';
-import {useNavigate} from "react-router-dom";
+import {useNavigate, useOutletContext} from "react-router-dom";
 import useInfiniteScroll from "../../hooks/useInfiniteScroll";
 import {VIDEO_LIST_CONFIGS} from "../../config/video_list_config";
 import useVideoListParams from "../../hooks/useVideoListParams";
@@ -14,8 +14,9 @@ import VideoPreviewModal from "../Modals/PreviewModals/VideoPreviewModal/VideoPr
 export default function VideoList({mode}) {
     const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
     const {fetchFunction, VideoCard} = config;
+    const {refreshKey} = useOutletContext();
 
-    const { query, sort, activeFilters, serializedParams, setQuery } = useVideoListParams();
+    const {query, sort, activeFilters, serializedParams, setQuery} = useVideoListParams();
 
     const navigate = useNavigate();
 
@@ -61,7 +62,7 @@ export default function VideoList({mode}) {
         return () => {
             cancelled = true;
         };
-    }, [fetchFunction, query, sort, serializedParams]);
+    }, [fetchFunction, query, sort, serializedParams, refreshKey]);
 
     const fetchNextPage = useCallback(() => {
         if (!nextUrl) return Promise.resolve();
@@ -79,7 +80,7 @@ export default function VideoList({mode}) {
             .catch(console.error);
     }, [nextUrl, fetchFunction, buildRequestParams]);
 
-    const { loaderRef, isLoadingMore } = useInfiniteScroll(fetchNextPage, !!nextUrl);
+    const {loaderRef, isLoadingMore} = useInfiniteScroll(fetchNextPage, !!nextUrl);
 
     const syncFromHash = useCallback(() => {
         const hash = window.location.hash;
@@ -130,10 +131,10 @@ export default function VideoList({mode}) {
 
     const handleVideoUpdated = useCallback((updatedVideo) => {
         setVideos((prev) =>
-            prev.map((v) => (v.id === updatedVideo.id ? { ...v, ...updatedVideo } : v))
+            prev.map((v) => (v.id === updatedVideo.id ? {...v, ...updatedVideo} : v))
         );
         setSelectedVideo((prev) =>
-            prev && prev.id === updatedVideo.id ? { ...prev, ...updatedVideo } : prev
+            prev && prev.id === updatedVideo.id ? {...prev, ...updatedVideo} : prev
         );
         setEditingVideo((prev) =>
             prev && prev.id === updatedVideo.id ? {...prev, ...updatedVideo} : prev
