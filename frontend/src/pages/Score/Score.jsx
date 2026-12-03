@@ -553,6 +553,7 @@ export default function Score() {
                                         src={userVideoUrl}
                                         preload="auto"
                                         className="position-absolute w-100 h-100 object-fit-contain"
+                                        style={{ transform: 'scaleX(-1)' }}
                                         onTimeUpdate={handleTimeUpdate}
                                         onEnded={handleVideoEnded}
                                         onError={handleUserVideoError}
@@ -580,7 +581,12 @@ export default function Score() {
                         <div className="col-lg-6 d-flex flex-column">
                             <div className="d-flex justify-content-between align-items-center mb-2 px-1">
                                 <span className="video-header-label fw-semibold">Video</span>
-                                <span className="video-header-badge video-header-badge--ref">Reference</span>
+                                <div className="d-flex align-items-center gap-2">
+                                    {scoreData?.is_mirrored && (
+                                        <span className="video-header-badge video-header-badge--mirrored">Mirrored</span>
+                                    )}
+                                    <span className="video-header-badge video-header-badge--ref">Reference</span>
+                                </div>
                             </div>
                             <div
                                 className="video-frame-box w-100 flex-grow-1 position-relative overflow-hidden d-flex justify-content-center align-items-center"
@@ -592,6 +598,7 @@ export default function Score() {
                                         src={instructorVideoUrl}
                                         preload="auto"
                                         className="position-absolute w-100 h-100 object-fit-contain"
+                                        style={{ transform: scoreData?.is_mirrored ? 'scaleX(-1)' : 'none' }}
                                         onTimeUpdate={handleTimeUpdate}
                                         onEnded={handleVideoEnded}
                                         onError={() => setInstructorVideoError(true)}

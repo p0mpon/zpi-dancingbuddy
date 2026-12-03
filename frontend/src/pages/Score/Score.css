@@ -80,6 +80,11 @@
     color: var(--white);
 }
 
+.video-header-badge--mirrored {
+    background-color: var(--yellow-1);
+    color: var(--white);
+}
+
 .video-frame-box {
     background-color: #14131c;
     border-radius: 2px;
