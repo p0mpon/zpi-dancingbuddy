@@ -5,7 +5,7 @@ import {uploadNewVideo} from "../../../api/calls";
 import {DIFFICULTY_OPTIONS} from "../../../config/filters";
 import "./VideoUpdateModals.css";
 
-export function VideoUploadModal({show, onClose}) {
+export function VideoUploadModal({show, onClose, onUploadSuccess}) {
     const [uploadForm, setUploadForm] = useState({
         title: "",
         song_title: "",
@@ -78,6 +78,8 @@ export function VideoUploadModal({show, onClose}) {
                 difficulty: "",
                 videoFile: null
             });
+
+            onUploadSuccess?.();
 
             onClose();
 
