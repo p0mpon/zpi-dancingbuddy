@@ -18,7 +18,7 @@ class DanceAttemptSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'status', 'analysis_error_code', 'score', 'reference_video_id',
             'score_diff_previous', 'score_diff_best', 
-            'reference_video_id', 'reference_title', 'created_at'
+            'reference_video_id', 'reference_title', 'is_mirrored', 'created_at'
         )
         read_only_fields = fields
 
@@ -53,6 +53,7 @@ class DanceAttemptUploadSerializer(serializers.Serializer):
     reference_video_id = serializers.IntegerField(min_value=1)
     recording = serializers.FileField()
     mediapipe_data = serializers.JSONField()
+    is_mirrored = serializers.BooleanField(required=False, default=False)
 
     def validate_recording(self, recording):
         """Validate the uploaded recording file."""

@@ -26,6 +26,38 @@ const JOINT_CONFIG = {
     l_torso: [12, 11, 23],
 };
 
+// MediaPipe Pose left/right landmark index mapping for horizontal reflection
+const MIRROR_LANDMARK_INDICES = [
+    0,
+    4, 5, 6,
+    1, 2, 3,
+    8, 7,
+    10, 9,
+    12, 11,
+    14, 13,
+    16, 15,
+    18, 17,
+    20, 19,
+    22, 21,
+    24, 23,
+    26, 25,
+    28, 27,
+    30, 29,
+    32, 31,
+];
+
+function mirrorLandmarks(landmarks, isWorld) {
+    if (!landmarks) return null;
+    return MIRROR_LANDMARK_INDICES.map((sourceIndex, targetIndex) => {
+        const lm = landmarks[sourceIndex] || landmarks[targetIndex];
+        if (!lm) return lm;
+        return {
+            ...lm,
+            x: isWorld ? -lm.x : 1 - lm.x,
+        };
+    });
+}
+
 const round = (value, decimals) => Number(value.toFixed(decimals));
 
 function computePercentile(values, percentile) {
@@ -51,12 +83,13 @@ function calculateAngle(a, b, c) {
     return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
 }
 
-export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyzerError, onFrameAnalyzed) {
+export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyzerError, onFrameAnalyzed, mirrorPose = true) {
     const landmarkerRef = useRef(null);
     const animationFrameRef = useRef(null);
 
     const previewRef = useRef(false);
     const recordingRef = useRef(false);
+    const mirrorPoseRef = useRef(mirrorPose);
 
     const rawPayloadRef = useRef([]);
     const lastValidWorldLandmarksRef = useRef(null);
@@ -81,6 +114,11 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
         onAnalyzerErrorRef.current = onAnalyzerError;
         onFrameAnalyzedRef.current = onFrameAnalyzed;
     }, [onRecordingComplete, onAnalyzerError, onFrameAnalyzed]);
+
+    useEffect(() => {
+        mirrorPoseRef.current = mirrorPose;
+        previousLiveFrameRef.current = null;
+    }, [mirrorPose]);
 
     // Initialize the MediaPipe PoseLandmarker in the background
     useEffect(() => {
@@ -139,8 +177,15 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
 
             const result = landmarkerRef.current.detectForVideo(videoRef.current, now);
 
-            const worldLandmarks = result.worldLandmarks?.[0];
-            const imageLandmarks = result.landmarks?.[0];
+            const rawWorldLandmarks = result.worldLandmarks?.[0] || null;
+            const rawImageLandmarks = result.landmarks?.[0] || null;
+
+            const worldLandmarks = mirrorPoseRef.current
+                ? mirrorLandmarks(rawWorldLandmarks, true)
+                : rawWorldLandmarks;
+            const imageLandmarks = mirrorPoseRef.current
+                ? mirrorLandmarks(rawImageLandmarks, false)
+                : rawImageLandmarks;
 
             if (recordingRef.current && worldLandmarks && imageLandmarks) {
                 lastValidWorldLandmarksRef.current = worldLandmarks;

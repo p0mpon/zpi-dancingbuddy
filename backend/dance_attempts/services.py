@@ -67,7 +67,8 @@ def create_attempt(
         user, 
         reference_video_id: int, 
         recording: Optional[File] = None,
-        mediapipe_data: Optional[list] = None
+        mediapipe_data: Optional[list] = None,
+        is_mirrored: bool = False,
     ) -> DanceAttempt:
     """
     Creates a DanceAttempt instance for the given user and reference video.
@@ -94,6 +95,7 @@ def create_attempt(
             reference_title=reference_video.title, # Copy title on creation
             recording=recording,
             json_analysis=mediapipe_data,
+            is_mirrored=is_mirrored,
             status=AnalysisStatus.PENDING
         )
 

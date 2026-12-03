@@ -65,6 +65,23 @@
     color: var(--white);
 }
 
+.practice-mirror-box {
+    max-width: 360px;
+    width: 100%;
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--purple-2);
+    color: var(--white);
+}
+
+.practice-mirror-box .form-check-input:checked {
+    background-color: var(--yellow-1);
+    border-color: var(--yellow-1);
+}
+
+.practice-mirror-hint {
+    color: rgba(255, 255, 255, 0.65);
+}
+
 .practice-start-btn {
     background-color: var(--yellow-1) !important;
     color: var(--white) !important;
