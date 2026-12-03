@@ -34,6 +34,7 @@ class DanceAttemptDetailSerializer(DanceAttemptSerializer):
     class Meta(DanceAttemptSerializer.Meta):
         fields = DanceAttemptSerializer.Meta.fields + (
             'recording_url',
+            'is_normalized',
             'score_details'
         )
         read_only_fields = fields
