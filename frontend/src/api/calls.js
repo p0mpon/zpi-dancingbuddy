@@ -412,12 +412,13 @@ export async function getAllDanceAttemptsForVideo(videoId) {
     });
 }
 
-export async function postDanceAttempt(referenceVideoId, frames, videoBlob) {
+export async function postDanceAttempt(referenceVideoId, frames, videoBlob, isMirrored = false) {
     try {
         const formData = new FormData();
         formData.append('reference_video_id', referenceVideoId);
         formData.append('recording', videoBlob, 'practice_attempt.webm');
         formData.append('mediapipe_data', JSON.stringify(frames));
+        formData.append('is_mirrored', isMirrored ? 'true' : 'false');
 
         const response = await api.post(API_ENDPOINTS.dance_attempts, formData, {
             timeout: MEDIA_TRANSFER_TIMEOUT_MS,

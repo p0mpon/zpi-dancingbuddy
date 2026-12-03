@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Button, Modal, Spinner} from 'react-bootstrap';
+import {Button, Form, Modal, Spinner} from 'react-bootstrap';
 import {useLocation, useNavigate, useParams} from "react-router-dom";
 import CameraRecorder from '../../components/CameraHandlers/CameraRecorder';
 import {getDanceAttemptStatus, getVideoAnalysis, postDanceAttempt} from "../../api/calls";
@@ -64,6 +64,8 @@ export default function Practice() {
     const [practiceState, setState] = useState('idle');
     const practiceStateRef = useRef(practiceState);
     const [countdown, setCountdown] = useState(3);
+    const [isMirrored, setIsMirrored] = useState(true);
+    const isMirroredRef = useRef(isMirrored);
 
     const [referenceAnalysis, setReferenceAnalysis] = useState(null);
     const [pendingAttemptId, setPendingAttemptId] = useState(null);
@@ -74,6 +76,10 @@ export default function Practice() {
     useEffect(() => {
         practiceStateRef.current = practiceState;
     }, [practiceState]);
+
+    useEffect(() => {
+        isMirroredRef.current = isMirrored;
+    }, [isMirrored]);
 
     useEffect(() => {
         if (!videoId) return;
@@ -337,6 +343,7 @@ export default function Practice() {
                                 if (averageScore >= SCORES_TABLE.perfect) newFeedback = "Perfect!";
                                 else if (averageScore >= SCORES_TABLE.great) newFeedback = "Great!";
                                 else if (averageScore >= SCORES_TABLE.good) newFeedback = "Good";
+                                else newFeedback = "Miss";
 
                                 if (newFeedback !== "" && feedbackOverlayRef.current) {
                                     feedbackOverlayRef.current.innerText = newFeedback;
@@ -388,7 +395,7 @@ export default function Practice() {
         console.log("================================================");
 
         try {
-            const response = await postDanceAttempt(videoId, frames, videoBlob);
+            const response = await postDanceAttempt(videoId, frames, videoBlob, isMirroredRef.current);
             const attemptStatus = response?.status?.toLowerCase();
 
             if (attemptStatus === 'done') {
@@ -434,6 +441,7 @@ export default function Practice() {
                 poster={currentVideo.thumbnail || currentVideo.thumbnail_url}
                 preload="auto"
                 className="w-100 h-100 object-fit-contain"
+                style={{ transform: isMirrored ? 'scaleX(-1)' : 'none' }}
                 onEnded={handleReferenceVideoEnded}
                 playsInline
             />
@@ -451,6 +459,7 @@ export default function Practice() {
                     onCameraError={handleCameraError}
                     onFrameAnalyzed={handleFrameAnalyzed}
                     onRecordingComplete={handleRecordingSubmission}
+                    mirrorPose={!isMirrored}
                 />
             </div>
 
@@ -513,6 +522,22 @@ export default function Practice() {
                     ) : (
                         <h5 className="mb-4 fw-semibold">Get into position!</h5>
                     )}
+
+                    <div className="d-flex justify-content-center mb-4">
+                        <div className="practice-mirror-box rounded-3 px-4 py-3 text-start">
+                            <Form.Check
+                                type="switch"
+                                id="mirror-dance-switch"
+                                label="Mirror choreography"
+                                checked={isMirrored}
+                                onChange={(e) => setIsMirrored(e.target.checked)}
+                                className="fw-semibold"
+                            />
+                            <div className="practice-mirror-hint small mt-1">
+                                Flip the instructor video horizontally so movements match your camera view (recommended for unmirrored videos).
+                            </div>
+                        </div>
+                    </div>
 
                     <Button
                         className="practice-start-btn shadow-sm"

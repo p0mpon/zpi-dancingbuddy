@@ -51,6 +51,7 @@ class DanceAttempt(models.Model):
     analysis_error_code = models.PositiveSmallIntegerField(choices=AnalysisError.choices, null=True, blank=True)
     analysis_runs = models.PositiveSmallIntegerField(default=0)
     is_normalized = models.BooleanField(default=False)
+    is_mirrored = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

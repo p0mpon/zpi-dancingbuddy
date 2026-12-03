@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, forwardRef, useImperativeHandle, useCallback } from 'react';
 import usePoseAnalyzer from './PoseAnalyzer';
 
-const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCameraError, onFrameAnalyzed }, ref) => {
+const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCameraError, onFrameAnalyzed, mirrorPose = true }, ref) => {
     const videoRef = useRef(null);
     const [isRecording, setIsRecording] = useState(false);
     const [isCameraReady, setIsCameraReady] = useState(false);
@@ -47,7 +47,8 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
         videoRef,
         handleAnalyzerComplete,
         handleAnalyzerError,
-        onFrameAnalyzed
+        onFrameAnalyzed,
+        mirrorPose
     );
 
     useImperativeHandle(ref, () => ({
