@@ -130,7 +130,10 @@ class VideoViewSet(viewsets.ViewSet):
 
         ?download=1 saves it as '<title>.<ext>' instead.
         """
-        video = self.get_visible_video(pk)
+        video = get_object_or_404(
+            Video.objects.visible_to(self.request.user).only('id', 'path_to_resource', 'title'),
+            pk=pk,
+        )
         file_name = video.path_to_resource.name
         content_type = mimetypes.guess_type(file_name)[0] or 'application/octet-stream'
         extension = file_name.rsplit('.', 1)[-1]

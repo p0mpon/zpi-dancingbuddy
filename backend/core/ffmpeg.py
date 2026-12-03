@@ -15,6 +15,9 @@ MAX_SHORT_SIDE = 1080
 KEYFRAME_INTERVAL_FRAMES = 15          # 0.5 s at 30 fps
 X264_PRESET = 'veryfast'
 X264_CRF = 23
+ATTEMPT_KEYFRAME_INTERVAL_FRAMES = 30  # 1.0 s at 30 fps (fast browser seeking, faster encode)
+ATTEMPT_X264_PRESET = 'ultrafast'
+ATTEMPT_X264_CRF = 26
 AUDIO_BITRATE = '128k'
 AUDIO_SAMPLE_RATE = 44100
 PROBE_TIMEOUT_SECONDS = 10
@@ -159,13 +162,19 @@ def normalize_video(
     dst_path,
     *,
     has_audio,
+    include_audio=True,
+    preset=X264_PRESET,
+    crf=X264_CRF,
+    keyframe_interval=KEYFRAME_INTERVAL_FRAMES,
     max_duration_seconds=None,
     timeout=NORMALIZE_TIMEOUT_SECONDS,
 ):
     """Re-encode src_path into the one format the rest of the app expects, written to dst_path.
 
-    MP4, H.264 + AAC, constant 30 fps, short side <= 1080 px, keyframe every 0.5 s, no metadata.
-    `has_audio` is False when the source has no audio track: a silent one is added then.
+    MP4, H.264 (+ AAC when include_audio is True), constant 30 fps, short side <= 1080 px,
+    fixed keyframe spacing, no metadata.
+    When `include_audio` is True and `has_audio` is False, a silent stereo AAC track is generated.
+    When `include_audio` is False, audio is omitted (`-an`), skipping audio generation/encoding.
     When `max_duration_seconds` is provided (> 0), trims any trailing frames beyond that duration.
     """
     arguments = [
@@ -173,34 +182,42 @@ def normalize_video(
         '-y',           # dst_path is a fresh temp file; overwrite instead of asking
         '-i', str(src_path),
     ]
-    if not has_audio:
+    if include_audio and not has_audio:
         # A generated silent stereo track, so every stored file has the same stream layout.
         arguments += ['-f', 'lavfi', '-i', f'anullsrc=channel_layout=stereo:sample_rate={AUDIO_SAMPLE_RATE}']
 
     arguments += [
         '-map', '0:v:0',    # only the first video stream (drops cover art, data streams, ...)
-        '-map', '0:a:0' if has_audio else '1:a:0',  # only the first audio stream
     ]
-    if not has_audio:
-        arguments += ['-shortest']  # anullsrc never ends; stop with the video
+    if include_audio:
+        arguments += ['-map', '0:a:0' if has_audio else '1:a:0']  # only the first audio stream
+        if not has_audio:
+            arguments += ['-shortest']  # anullsrc never ends; stop with the video
 
     arguments += [
         # Order matters: fix the frame rate first, then size. Phone rotation is applied by ffmpeg
         # before -vf (autorotate), so iw / ih in the scale expression are already upright.
         '-vf', f'fps={TARGET_FPS},{_scale_filter()},setsar=1',    # setsar=1: square pixels, no stretched player
         '-c:v', 'libx264',
-        '-preset', X264_PRESET,
-        '-crf', str(X264_CRF),
+        '-preset', str(preset),
+        '-crf', str(crf),
         '-pix_fmt', 'yuv420p',      # the pixel format every browser can play
-        # Fixed keyframe spacing (a keyframe every 0.5 s, no extra ones at scene cuts):
-        # fast seeking and frame stepping in the player.
-        '-g', str(KEYFRAME_INTERVAL_FRAMES),
-        '-keyint_min', str(KEYFRAME_INTERVAL_FRAMES),
+        # Fixed keyframe spacing (no extra ones at scene cuts): fast seeking and frame stepping in the player.
+        '-g', str(keyframe_interval),
+        '-keyint_min', str(keyframe_interval),
         '-sc_threshold', '0',
-        '-c:a', 'aac',
-        '-b:a', AUDIO_BITRATE,
-        '-ar', str(AUDIO_SAMPLE_RATE),
-        '-ac', '2',
+    ]
+    if include_audio:
+        arguments += [
+            '-c:a', 'aac',
+            '-b:a', AUDIO_BITRATE,
+            '-ar', str(AUDIO_SAMPLE_RATE),
+            '-ac', '2',
+        ]
+    else:
+        arguments += ['-an']
+
+    arguments += [
         '-map_metadata', '-1',      # phone videos can contain the GPS location: drop all metadata
         '-movflags', '+faststart',  # index at the start of the file: playback starts before it is fully loaded
     ]
