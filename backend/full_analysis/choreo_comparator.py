@@ -206,40 +206,39 @@ def _compare_frames(
     active_joint_scores: list[float] = []
 
     for name, base_joint in candidate_joints.items():
-        compare_joint = compare_frame.joints.get(name)
-        if (
-            compare_joint is None
-            or base_joint.visibility == 0
-            or compare_joint.visibility == 0
-        ):
+        if base_joint.visibility == 0:
             continue
 
-        angle_weight, velocity_weight = _get_angle_velocity_weights(base_joint)
+        compare_joint = compare_frame.joints.get(name)
+        if compare_joint is None or compare_joint.visibility == 0:
+            score = 0.0
+        else:
+            angle_weight, velocity_weight = _get_angle_velocity_weights(base_joint)
 
-        score = 0.0
-        component_weight = 0.0
-        if compare_joint.angle is not None:
-            score += (
-                _get_fixed_similarity(
-                    base_joint.angle - compare_joint.angle,
-                    ANGLE_GRACE_THRESHOLD,
-                    ANGLE_TOLERANCE_THRESHOLD,
+            score = 0.0
+            component_weight = 0.0
+            if compare_joint.angle is not None:
+                score += (
+                    _get_fixed_similarity(
+                        base_joint.angle - compare_joint.angle,
+                        ANGLE_GRACE_THRESHOLD,
+                        ANGLE_TOLERANCE_THRESHOLD,
+                    )
+                    * angle_weight
                 )
-                * angle_weight
-            )
-            component_weight += angle_weight
-        if compare_joint.angular_velocity is not None:
-            score += (
-                _get_velocity_similarity(
-                    base_joint.velocity_deg_per_sec,
-                    compare_joint.angular_velocity,
+                component_weight += angle_weight
+            if compare_joint.angular_velocity is not None:
+                score += (
+                    _get_velocity_similarity(
+                        base_joint.velocity_deg_per_sec,
+                        compare_joint.angular_velocity,
+                    )
+                    * velocity_weight
                 )
-                * velocity_weight
-            )
-            component_weight += velocity_weight
+                component_weight += velocity_weight
 
-        if component_weight > 0.0:
-            score /= component_weight
+            if component_weight > 0.0:
+                score /= component_weight
 
         joint_scores[name] = score
 
