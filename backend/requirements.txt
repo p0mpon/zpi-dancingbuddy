@@ -15,6 +15,11 @@ uvicorn==0.54.0
 psycopg[binary]==3.3.6
 psycopg-pool==3.3.3
 
+# File storage on S3 (used when USE_S3=true; see settings/base.py).
+# django-storages is the Django storage backend, boto3 is the AWS client it talks to S3 with.
+django-storages[s3]==1.14.6
+boto3==1.44.19
+
 # Background jobs (video analysis). [redis] installs the Redis broker client.
 celery[redis]==5.6.3
 
@@ -24,6 +29,8 @@ scipy==1.16.3
 
 # Testing
 pytest==9.2.0
+# A fake S3 inside the test process (tests of the S3 code paths, no network).
+moto[s3]==5.2.6
 
 # categorize these later
 cffi==2.1.1

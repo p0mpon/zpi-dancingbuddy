@@ -18,6 +18,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from core.ffmpeg import read_duration_seconds
+from core.files import local_copy
 from .models import MAX_ANALYSIS_RUNS, AnalysisStatus, Video, Visibility, normalized_video_path
 
 
@@ -155,9 +156,14 @@ def reanalyze_video(*, video):
 
 def upload_video(*, owner, title, file, description='', song_author='', song_title='', difficulty=None):
     """Store the uploaded file, create its Video row (analysis_status 'pending') and queue the analysis."""
+    # The duration is read from the upload itself, before it is stored: afterwards the file
+    # may be on S3, and downloading it back just to read the duration would be wasteful.
+    with local_copy(file) as path:
+        duration = read_duration_seconds(path)  # None when ffprobe can't tell
+
     # Saving the row writes the file first (FileField.pre_save -> storage.save, path from
     # video_upload_path), then runs the INSERT.
-    # Known limitation: if the INSERT fails, the file stays on disk (orphaned).
+    # Known limitation: if the INSERT fails, the file stays in storage (orphaned).
     with transaction.atomic():
         video = Video.objects.create(
             owner=owner,
@@ -168,12 +174,8 @@ def upload_video(*, owner, title, file, description='', song_author='', song_tit
             difficulty=difficulty,
             path_to_resource=file,
             file_size=float(file.size),
+            duration_seconds=duration,
         )
-        duration = read_duration_seconds(video.path_to_resource.path)
-        if duration is not None:
-            video.duration_seconds = duration
-            # Part of creating the row, so updated_at is left out on purpose (stays == created_at).
-            video.save(update_fields=['duration_seconds'])
         # robust=True: if Redis is down, log the error instead of failing the request;
         # the video is already saved and stays 'pending'.
         transaction.on_commit(lambda: start_analysis(video=video), robust=True)

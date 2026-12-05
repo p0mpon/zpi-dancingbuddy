@@ -13,6 +13,7 @@ from pathlib import Path
 
 from celery import shared_task
 
+from core.files import local_copy
 from core.ffmpeg import (
     ATTEMPT_KEYFRAME_INTERVAL_FRAMES,
     ATTEMPT_X264_CRF,
@@ -147,34 +148,40 @@ def normalize_attempt_recording(self, attempt_id: int, start_offset_seconds: flo
 
     delay = NORMALIZE_RETRY_DELAYS_SECONDS[min(self.request.retries, len(NORMALIZE_RETRY_DELAYS_SECONDS) - 1)]
     try:
-        raw_path = attempt.recording.path   # .path works for local disk (FileSystemStorage)
-        info = probe_video(raw_path)        # also None when the file is missing
-        if info is None:
-            logger.error('Recording of attempt %s is not readable', attempt_id)
+        # Asked through the storage, so it works on local disk and on S3 alike.
+        if not attempt.recording.storage.exists(attempt.recording.name):
+            logger.error('Recording of attempt %s is missing', attempt_id)
             return
 
-        effective_offset = max(0.0, min(float(start_offset_seconds or 0.0), MAX_RECORDING_TRIM_OFFSET_SECONDS))
-        if info.duration_seconds is not None and info.duration_seconds <= effective_offset + 0.5:
-            effective_offset = 0.0
+        # ffmpeg needs a file on disk: on S3 this downloads a temporary copy.
+        with local_copy(attempt.recording) as raw_path:
+            info = probe_video(raw_path)
+            if info is None:
+                logger.error('Recording of attempt %s is not readable', attempt_id)
+                return
 
-        with tempfile.TemporaryDirectory() as temp_dir:     # removed even if something raises
-            output = Path(temp_dir) / 'normalized.mp4'
-            normalize_video(
-                raw_path,
-                output,
-                has_audio=info.has_audio,
-                include_audio=False,
-                preset=ATTEMPT_X264_PRESET,
-                crf=ATTEMPT_X264_CRF,
-                keyframe_interval=ATTEMPT_KEYFRAME_INTERVAL_FRAMES,
-                start_offset_seconds=effective_offset if effective_offset > 0.0 else None,
-                max_duration_seconds=max_duration,
-            )     # the raw file is only read
-            services.update_attempt_recording(
-                attempt_id=attempt_id,
-                new_path=output,
-                trim_offset_seconds=effective_offset,
-            )
+            effective_offset = max(0.0, min(float(start_offset_seconds or 0.0), MAX_RECORDING_TRIM_OFFSET_SECONDS))
+            if info.duration_seconds is not None and info.duration_seconds <= effective_offset + 0.5:
+                effective_offset = 0.0
+
+            with tempfile.TemporaryDirectory() as temp_dir:     # removed even if something raises
+                output = Path(temp_dir) / 'normalized.mp4'
+                normalize_video(
+                    raw_path,
+                    output,
+                    has_audio=info.has_audio,
+                    include_audio=False,
+                    preset=ATTEMPT_X264_PRESET,
+                    crf=ATTEMPT_X264_CRF,
+                    keyframe_interval=ATTEMPT_KEYFRAME_INTERVAL_FRAMES,
+                    start_offset_seconds=effective_offset if effective_offset > 0.0 else None,
+                    max_duration_seconds=max_duration,
+                )     # the raw file is only read
+                services.update_attempt_recording(
+                    attempt_id=attempt_id,
+                    new_path=output,
+                    trim_offset_seconds=effective_offset,
+                )
     except FFmpegTimeout as error:      # a busy server can make a good file time out
         raise self.retry(exc=error, countdown=delay)
     except FFmpegError:                 # ffmpeg refused the file: the same file would fail again
