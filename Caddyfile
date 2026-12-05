@@ -1,0 +1,3 @@
+onbeat.duckdns.org {
+    reverse_proxy dancing-buddy-frontend:80
+}

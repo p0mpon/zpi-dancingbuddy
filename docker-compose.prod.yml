@@ -118,8 +118,6 @@ services:
         # Empty: the frontend calls /api/ on the address it was loaded from (nginx forwards it).
         REACT_APP_API_URL: ""
     restart: unless-stopped
-    ports:
-      - "80:80"
     volumes:
       # The prod config (forwards /api/ and /admin/ to Django) replaces the dev one.
       - ./frontend/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
@@ -127,5 +125,20 @@ services:
       - dancing-buddy-backend
     logging: *logging
 
+  caddy:
+    image: caddy:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:
