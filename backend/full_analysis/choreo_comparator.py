@@ -18,7 +18,7 @@ HIP_HEIGHT_GRACE_THRESHOLD = 0.05
 HIP_HEIGHT_TOLERANCE_THRESHOLD = 0.18
 
 ANGLE_GRACE_THRESHOLD = 18.0            # degrees
-ANGLE_TOLERANCE_THRESHOLD = 60.0        # degrees
+ANGLE_TOLERANCE_THRESHOLD = 55.0        # degrees
 
 # Velocity scoring thresholds (flat + relative, direction-aware; acceleration is omitted)
 SLOW_VELOCITY_THRESHOLD = 30.0          # deg/s
@@ -49,12 +49,17 @@ NEUTRAL_STANDING_ANGLES = {
     "r_ankle": 100.0,
     "l_ankle": 100.0,
 }
-INACTIVE_JOINT_BASE_WEIGHT = 0.20       # active joints receive up to 5x the weight of neutral idle joints
+INACTIVE_JOINT_BASE_WEIGHT = 0.12       # active joints receive ~8x the weight of neutral idle joints
 
 # Whole-body coupling & coherence
 ARITHMETIC_MEAN_BLEND = 0.35
 POWER_MEAN_BLEND = 0.65                 # p=0.5 generalized mean penalizes missing active joints
 COHERENCE_BONUS_MAX = 0.08              # bonus when all active joints are "close enough"
+
+# Per-frame stillness gate (penalizes standing neutral/still on frames where the instructor is active)
+FRAME_STILLNESS_MIN_REF_ACTIVITY = 0.25
+FRAME_STILLNESS_FULL_RATIO = 0.45
+FRAME_STILLNESS_FLOOR = 0.15
 
 # Global position weights (reduced when instructor is simply standing facing forward)
 GLOBAL_POSITION_ACTIVE_WEIGHT = 0.12
@@ -62,10 +67,12 @@ GLOBAL_POSITION_IDLE_WEIGHT = 0.03
 GLOBAL_HIP_HEIGHT_ACTIVE_THRESHOLD = 0.04
 GLOBAL_ROTATION_ACTIVE_THRESHOLD_DEG = 20.0
 
-# Overall motion-energy gate (penalizes standing still without penalizing real dancing)
+# Overall motion-energy gate (penalizes standing still / barely moving without penalizing real dancing)
 MIN_REFERENCE_TRAVEL_PER_JOINT_DEG = 30.0
-ENERGY_GATE_FULL_RATIO = 0.40
-ENERGY_GATE_FLOOR = 0.15
+USER_TRAVEL_JITTER_DEADBAND_DEG = 4.0
+ENERGY_GATE_FULL_RATIO = 0.45
+ENERGY_GATE_FLOOR = 0.10
+ENERGY_GATE_EXPONENT = 1.7
 
 
 def _angular_difference_deg(angle_a: float, angle_b: float) -> float:
@@ -130,15 +137,17 @@ def _get_angle_velocity_weights(base_joint: JointData) -> tuple[float, float]:
     return angle_weight, 1.0 - angle_weight
 
 
-def _get_joint_activity(name: str, base_joint: JointData) -> float:
+def _get_joint_activity(name: str, angle: float | None, velocity: float | None) -> float:
     neutral_angle = NEUTRAL_STANDING_ANGLES.get(name)
-    if neutral_angle is None:
+    if angle is None:
+        pose_activity = 0.0
+    elif neutral_angle is None:
         pose_activity = 0.5
     else:
-        pose_deviation = abs(base_joint.angle - neutral_angle)
+        pose_deviation = abs(angle - neutral_angle)
         pose_activity = min(1.0, max(0.0, pose_deviation - 10.0) / 45.0)
 
-    motion_activity = min(1.0, max(0.0, abs(base_joint.velocity_deg_per_sec) - 15.0) / 80.0)
+    motion_activity = min(1.0, max(0.0, abs(velocity or 0.0) - 15.0) / 80.0)
     return max(pose_activity, motion_activity)
 
 
@@ -205,6 +214,10 @@ def _compare_frames(
     weighted_sqrt_sum = 0.0
     active_joint_scores: list[float] = []
 
+    ref_engagement_sum = 0.0
+    user_engagement_sum = 0.0
+    engagement_weight_sum = 0.0
+
     for name, base_joint in candidate_joints.items():
         if base_joint.visibility == 0:
             continue
@@ -212,6 +225,7 @@ def _compare_frames(
         compare_joint = compare_frame.joints.get(name)
         if compare_joint is None or compare_joint.visibility == 0:
             score = 0.0
+            user_activity = 0.0
         else:
             angle_weight, velocity_weight = _get_angle_velocity_weights(base_joint)
 
@@ -240,9 +254,13 @@ def _compare_frames(
             if component_weight > 0.0:
                 score /= component_weight
 
+            user_activity = _get_joint_activity(
+                name, compare_joint.angle, compare_joint.angular_velocity
+            )
+
         joint_scores[name] = score
 
-        activity = _get_joint_activity(name, base_joint)
+        activity = _get_joint_activity(name, base_joint.angle, base_joint.velocity_deg_per_sec)
         salience = INACTIVE_JOINT_BASE_WEIGHT + (1.0 - INACTIVE_JOINT_BASE_WEIGHT) * activity
         weight = salience * base_joint.visibility
 
@@ -252,6 +270,12 @@ def _compare_frames(
 
         if activity >= 0.35:
             active_joint_scores.append(score)
+
+        if activity >= FRAME_STILLNESS_MIN_REF_ACTIVITY:
+            eng_weight = activity * base_joint.visibility
+            ref_engagement_sum += activity * eng_weight
+            user_engagement_sum += user_activity * eng_weight
+            engagement_weight_sum += eng_weight
 
     if total_weight > 0.0:
         arithmetic_mean = weighted_sum / total_weight
@@ -279,6 +303,19 @@ def _compare_frames(
     else:
         frame_score = joints_score
 
+    if engagement_weight_sum > 0.0:
+        ref_engagement = ref_engagement_sum / engagement_weight_sum
+        user_engagement = user_engagement_sum / engagement_weight_sum
+        if ref_engagement >= FRAME_STILLNESS_MIN_REF_ACTIVITY:
+            engagement_ratio = user_engagement / ref_engagement
+            if engagement_ratio < FRAME_STILLNESS_FULL_RATIO:
+                normalized = max(0.0, engagement_ratio / FRAME_STILLNESS_FULL_RATIO)
+                stillness_factor = (
+                    FRAME_STILLNESS_FLOOR
+                    + (1.0 - FRAME_STILLNESS_FLOOR) * (normalized ** 1.5)
+                )
+                frame_score *= stillness_factor
+
     return timestamp_difference, frame_score, joint_scores
 
 
@@ -290,7 +327,7 @@ def _get_best_frame_in_window(
 ) -> tuple[ScoredFrame, Frame | None]:
     best_frame: Frame | None = None
     best_timestamp = -1.0
-    best_timestamp_difference = 0.0
+    best_aligned_delay = 0.0
     best_weighted_score = float("-inf")
     best_joint_scores: dict[str, float] = {}
 
@@ -301,10 +338,17 @@ def _get_best_frame_in_window(
         aligned_delay = timestamp_difference - global_offset
         weighted_score = raw_score * _get_timestamp_weight(aligned_delay)
 
-        if weighted_score > best_weighted_score:
+        if (
+            best_frame is None
+            or weighted_score > best_weighted_score
+            or (
+                weighted_score == best_weighted_score
+                and abs(aligned_delay) < abs(best_aligned_delay)
+            )
+        ):
             best_frame = compare_frame
             best_timestamp = compare_frame.timestamp
-            best_timestamp_difference = timestamp_difference
+            best_aligned_delay = aligned_delay
             best_weighted_score = weighted_score
             best_joint_scores = joint_scores
 
@@ -327,7 +371,7 @@ def _get_best_frame_in_window(
             compare_frame_id=best_frame.frame_id,
             timestamp_sec=best_timestamp,
             score=best_weighted_score,
-            delay_sec=best_timestamp_difference,
+            delay_sec=best_aligned_delay,
             joint_scores=best_joint_scores,
         ),
         best_frame,
@@ -340,8 +384,8 @@ def _compute_activity_gate(
 ) -> float:
     """
     Compares total angular travel across matched keyframes against the reference.
-    Gives 1.0 to anyone genuinely dancing (>= 40% of reference travel) while scaling
-    down stationary / standing-still attempts.
+    Gives 1.0 to anyone genuinely dancing (>= 45% of reference travel) while scaling
+    down stationary / barely-moving attempts.
     """
     ref_travel = 0.0
     user_travel = 0.0
@@ -352,29 +396,33 @@ def _compute_activity_gate(
         curr_base = base_choreo[idx]
         prev_user = matched_frames[idx - 1]
         curr_user = matched_frames[idx]
-        if prev_user is None or curr_user is None:
-            continue
 
         for name, curr_base_joint in curr_base.joints.items():
-            if name in IGNORED_JOINTS:
+            if name in IGNORED_JOINTS or curr_base_joint.visibility == 0:
                 continue
             prev_base_joint = prev_base.joints.get(name)
-            if prev_base_joint is None:
+            if prev_base_joint is None or prev_base_joint.visibility == 0:
                 continue
 
+            tracked_joints.add(name)
+            ref_travel += abs(curr_base_joint.angle - prev_base_joint.angle)
+
+            if prev_user is None or curr_user is None:
+                continue
             prev_user_joint = prev_user.joints.get(name)
             curr_user_joint = curr_user.joints.get(name)
             if (
                 prev_user_joint is None
                 or curr_user_joint is None
+                or prev_user_joint.visibility == 0
+                or curr_user_joint.visibility == 0
                 or prev_user_joint.angle is None
                 or curr_user_joint.angle is None
             ):
                 continue
 
-            tracked_joints.add(name)
-            ref_travel += abs(curr_base_joint.angle - prev_base_joint.angle)
-            user_travel += abs(curr_user_joint.angle - prev_user_joint.angle)
+            step_travel = abs(curr_user_joint.angle - prev_user_joint.angle)
+            user_travel += max(0.0, step_travel - USER_TRAVEL_JITTER_DEADBAND_DEG)
 
     if not tracked_joints or ref_travel <= 0.0:
         return 1.0
@@ -385,7 +433,7 @@ def _compute_activity_gate(
 
     energy_ratio = user_travel / ref_travel
     normalized = min(1.0, max(0.0, energy_ratio / ENERGY_GATE_FULL_RATIO))
-    return ENERGY_GATE_FLOOR + (1.0 - ENERGY_GATE_FLOOR) * (normalized ** 1.5)
+    return ENERGY_GATE_FLOOR + (1.0 - ENERGY_GATE_FLOOR) * (normalized ** ENERGY_GATE_EXPONENT)
 
 
 def _evaluate_alignment(
@@ -493,10 +541,10 @@ def _estimate_best_global_offset(
     return best_offset
 
 
-def compare_choreos(
+def compare_choreos_with_offset(
     base_choreo: list[ChoreoFrame],
     compare_choreo: list[Frame],
-) -> tuple[list[ScoredFrame], int]:
+) -> tuple[list[ScoredFrame], int, float]:
     if not base_choreo or not compare_choreo:
         raise ValueError("Both base_choreo and compare_choreo must be non-empty lists.")
 
@@ -509,4 +557,12 @@ def compare_choreos(
     )
 
     clamped_score = int(round(max(0.0, min(1.0, final_score)) * 100))
+    return scored_frames, clamped_score, global_offset
+
+
+def compare_choreos(
+    base_choreo: list[ChoreoFrame],
+    compare_choreo: list[Frame],
+) -> tuple[list[ScoredFrame], int]:
+    scored_frames, clamped_score, _ = compare_choreos_with_offset(base_choreo, compare_choreo)
     return scored_frames, clamped_score

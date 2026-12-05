@@ -21,10 +21,10 @@ def start_attempt_analysis(*, attempt):
     analyse_attempt.delay(attempt.pk)
 
 
-def start_attempt_normalization(*, attempt):
+def start_attempt_normalization(*, attempt, start_offset_seconds: float = 0.0):
     """Queues the re-encoding of the recording (run by Celery). Always called through transaction.on_commit."""
     from .tasks import normalize_attempt_recording
-    normalize_attempt_recording.delay(attempt.pk)
+    normalize_attempt_recording.delay(attempt.pk, start_offset_seconds=start_offset_seconds)
 
 
 def get_attempts_for_user_with_score_diffs(user, video_id=None):
@@ -99,13 +99,10 @@ def create_attempt(
             status=AnalysisStatus.PENDING
         )
 
+        # analyse_attempt chains normalize_attempt_recording once it has estimated
+        # the global latency offset so the normalized MP4 is trimmed to match.
         transaction.on_commit(
             lambda: start_attempt_analysis(attempt=attempt),
-            robust=True
-        )
-        # Independent of the scoring: the score doesn't need the recording. Both start together.
-        transaction.on_commit(
-            lambda: start_attempt_normalization(attempt=attempt),
             robust=True
         )
 

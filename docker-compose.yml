@@ -39,15 +39,29 @@ services:
       redis:
         condition: service_healthy
 
-  # Runs the video analysis (videos/tasks.py). Same image and code as the backend.
+  # Runs heavy reference video analysis & normalization (default `celery` queue).
   # It doesn't auto-reload: after changing task code, `docker compose restart celery-worker`.
   celery-worker:
     build: ./backend
     # concurrency=1: one analysis at a time; pose detection is heavy on CPU and memory.
-    command: celery -A zpi_app worker --loglevel=info --concurrency=1
+    command: celery -A zpi_app worker --loglevel=info -Q celery --concurrency=1
     env_file: ./backend/.env
     volumes:
       # Same folder as the backend, so the worker can read the uploaded files in media/.
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Runs dance attempt grading and ultrafast recording re-encoding on their own queue
+  # so heavy reference-video analysis doesn't block scoring or playback preparation.
+  celery-grading-worker:
+    build: ./backend
+    command: celery -A zpi_app worker --loglevel=info -Q grading --concurrency=2
+    env_file: ./backend/.env
+    volumes:
       - ./backend:/app
     depends_on:
       db:
