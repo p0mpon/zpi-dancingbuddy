@@ -28,6 +28,8 @@ services:
     build: ./backend
     command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
     env_file: ./backend/.env
+    environment:
+      CELERY_GRADING_QUEUE: grading
     volumes:
       - ./backend:/app
     ports:
@@ -46,6 +48,8 @@ services:
     # concurrency=1: one analysis at a time; pose detection is heavy on CPU and memory.
     command: celery -A zpi_app worker --loglevel=info -Q celery --concurrency=1
     env_file: ./backend/.env
+    environment:
+      CELERY_GRADING_QUEUE: grading
     volumes:
       # Same folder as the backend, so the worker can read the uploaded files in media/.
       - ./backend:/app
@@ -59,8 +63,10 @@ services:
   # so heavy reference-video analysis doesn't block scoring or playback preparation.
   celery-grading-worker:
     build: ./backend
-    command: celery -A zpi_app worker --loglevel=info -Q grading --concurrency=2
+    command: celery -A zpi_app worker --loglevel=info -Q grading --concurrency=1
     env_file: ./backend/.env
+    environment:
+      CELERY_GRADING_QUEUE: grading
     volumes:
       - ./backend:/app
     depends_on:

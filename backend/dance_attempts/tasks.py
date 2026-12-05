@@ -34,9 +34,18 @@ logger = logging.getLogger(__name__)
 MAX_RECORDING_TRIM_OFFSET_SECONDS = 0.5
 
 
+def _shift_scored_frame_timestamps(scored_frames: list, offset_seconds: float) -> None:
+    if offset_seconds <= 0.0:
+        return
+    for sf in scored_frames:
+        sf.timestamp_sec = round(max(0.0, sf.timestamp_sec - offset_seconds), 4)
+
+
 def _run_score_analysis_with_offset(
     reference_video_data: list[dict],
     mediapipe_data: list[dict],
+    *,
+    fixed_trim_offset: float | None = None,
 ) -> tuple[list[dict], int, float]:
     if not reference_video_data or not mediapipe_data:
         logger.error("Reference video data or mediapipe data is empty.")
@@ -52,12 +61,13 @@ def _run_score_analysis_with_offset(
         reference_frames, processed_frames
     )
 
-    trim_offset = max(0.0, min(global_offset, MAX_RECORDING_TRIM_OFFSET_SECONDS))
-    if trim_offset > 0.0:
-        for sf in scored_frames:
-            sf.timestamp_sec = round(max(0.0, sf.timestamp_sec - trim_offset), 4)
+    if fixed_trim_offset is not None:
+        applied_offset = max(0.0, float(fixed_trim_offset))
+    else:
+        applied_offset = max(0.0, min(global_offset, MAX_RECORDING_TRIM_OFFSET_SECONDS))
 
-    return [frame.model_dump() for frame in scored_frames], score, trim_offset
+    _shift_scored_frame_timestamps(scored_frames, applied_offset)
+    return [frame.model_dump() for frame in scored_frames], score, applied_offset
 
 
 def run_score_analysis(
@@ -74,7 +84,7 @@ def run_score_analysis(
         tuple[list[dict], int]: Serialized score details and the overall score.
     """
     score_details, score, _ = _run_score_analysis_with_offset(
-        reference_video_data, mediapipe_data
+        reference_video_data, mediapipe_data, fixed_trim_offset=0.0
     )
     return score_details, score
 
@@ -91,20 +101,25 @@ def analyse_attempt(attempt_id: int):
         return
 
     needs_normalization = bool(attempt.recording) and not attempt.is_normalized
+    # When the recording is already normalized (e.g. reanalyze) or absent, reuse the exact
+    # trim offset already baked into the stored file (0.0 for untrimmed/legacy recordings)
+    # so keyframe timestamps stay synced with the existing video.
+    fixed_trim_offset = None if needs_normalization else attempt.recording_trim_offset
+
     video = attempt.reference_video
     try:
         if video is None:
             raise ValueError('The reference video was deleted.')
         score_details, score, trim_offset = _run_score_analysis_with_offset(
-            video.json_analysis, attempt.json_analysis
+            video.json_analysis,
+            attempt.json_analysis,
+            fixed_trim_offset=fixed_trim_offset,
         )
     except Exception:
         logger.exception('Analysis of attempt %s failed', attempt_id)
         services.set_attempt_result(
             attempt_id=attempt_id, status=AnalysisStatus.FAILED, error_code=AnalysisError.ANALYSIS_FAILED,
         )
-        if needs_normalization:
-            normalize_attempt_recording.delay(attempt_id)
         return
 
     services.set_attempt_result(
@@ -155,7 +170,11 @@ def normalize_attempt_recording(self, attempt_id: int, start_offset_seconds: flo
                 start_offset_seconds=effective_offset if effective_offset > 0.0 else None,
                 max_duration_seconds=max_duration,
             )     # the raw file is only read
-            services.update_attempt_recording(attempt_id=attempt_id, new_path=output)
+            services.update_attempt_recording(
+                attempt_id=attempt_id,
+                new_path=output,
+                trim_offset_seconds=effective_offset,
+            )
     except FFmpegTimeout as error:      # a busy server can make a good file time out
         raise self.retry(exc=error, countdown=delay)
     except FFmpegError:                 # ffmpeg refused the file: the same file would fail again

@@ -51,6 +51,9 @@ class DanceAttempt(models.Model):
     analysis_error_code = models.PositiveSmallIntegerField(choices=AnalysisError.choices, null=True, blank=True)
     analysis_runs = models.PositiveSmallIntegerField(default=0)
     is_normalized = models.BooleanField(default=False)
+    # Seconds trimmed from the start of the recording during normalization so reanalyze
+    # shifts keyframe timestamps by the exact cut already baked into the stored video.
+    recording_trim_offset = models.FloatField(default=0.0, db_default=0.0)
     is_mirrored = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)

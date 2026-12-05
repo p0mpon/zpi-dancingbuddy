@@ -260,9 +260,11 @@ CELERY_TASK_IGNORE_RESULT = True
 # An analysis takes long: a worker process takes one task at a time instead of
 # reserving several, so waiting tasks can go to another free worker.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
-# Route dance-attempt tasks (scoring + ultrafast recording re-encode) to a
-# dedicated queue so heavy reference-video analysis on `celery` cannot block them.
+# Queue for dance-attempt tasks (scoring + ultrafast recording re-encode).
+# Defaults to the standard `celery` queue so single-worker deployments keep working;
+# set CELERY_GRADING_QUEUE=grading when running a dedicated `-Q grading` worker.
+CELERY_GRADING_QUEUE = env("CELERY_GRADING_QUEUE", "celery").strip() or "celery"
 CELERY_TASK_ROUTES = {
-    'dance_attempts.tasks.analyse_attempt': {'queue': 'grading'},
-    'dance_attempts.tasks.normalize_attempt_recording': {'queue': 'grading'},
+    'dance_attempts.tasks.analyse_attempt': {'queue': CELERY_GRADING_QUEUE},
+    'dance_attempts.tasks.normalize_attempt_recording': {'queue': CELERY_GRADING_QUEUE},
 }

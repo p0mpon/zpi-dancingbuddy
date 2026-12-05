@@ -125,10 +125,16 @@ def mark_attempt_processing(*, attempt_id: int) -> bool:
     return updated_count > 0
 
 
-def update_attempt_recording(*, attempt_id: int, new_path) -> Optional[str]:
+def update_attempt_recording(
+    *,
+    attempt_id: int,
+    new_path,
+    trim_offset_seconds: float = 0.0,
+) -> Optional[str]:
     """
     Moves the normalized file at new_path (a temp file) to dance_attempt/normalized/, points the
-    attempt at it, sets is_normalized and deletes the original once the update is committed.
+    attempt at it, sets is_normalized and recording_trim_offset, and deletes the original once
+    the update is committed.
     Returns the new file name, or None if the attempt was deleted meanwhile (nothing is kept).
     """
     attempt = DanceAttempt.objects.filter(pk=attempt_id).first()
@@ -143,6 +149,7 @@ def update_attempt_recording(*, attempt_id: int, new_path) -> Optional[str]:
     updated_count = DanceAttempt.objects.filter(pk=attempt_id).update(
         recording=new_name,
         is_normalized=True,
+        recording_trim_offset=max(0.0, float(trim_offset_seconds)),
         updated_at=timezone.now(),
     )
     if updated_count == 0:      # deleted between the read and the update
