@@ -1,53 +1,17 @@
 import {Button, Card} from "react-bootstrap";
-import React, {useState} from "react";
+import React from "react";
 import {Clock, Film, Heart, HeartFill, MusicNoteBeamed, Play, PlayFill} from "react-bootstrap-icons";
 import UserAvatar from "../../UserAvatar";
-import {LikeVideo, UnlikeVideo} from "../../../../api/calls";
 import {formatDuration} from "../../../../utils/date_time_format";
 import {useNavigate} from "react-router-dom";
 import './ClassicVideoCard.css';
 import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
+import {useVideoLikes} from "../../../../hooks/useVideoLikes";
 
 export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdated}) {
     const navigate = useNavigate();
-    const [isLiking, setIsLiking] = useState(false);
+    const {isLiking, isLiked, handleLikeClick} = useVideoLikes(video, onVideoUpdated);
     if (!video) return null;
-    const isLiked = Boolean(video.liked_by_me);
-
-    const handleLikeClick = async (e) => {
-        e.stopPropagation();
-        if (isLiking) return;
-
-        setIsLiking(true);
-        try {
-            const nextLiked = !isLiked;
-            const response = nextLiked
-                ? await LikeVideo(video.id)
-                : await UnlikeVideo(video.id);
-
-            const currentCount = typeof video.likes_count === "number" ? video.likes_count : 0;
-            const nextCount =
-                typeof response?.likes_count === "number"
-                    ? response.likes_count
-                    : Math.max(0, currentCount + (nextLiked ? 1 : -1));
-
-            const updatedVideo = {
-                ...video,
-                ...(typeof response === "object" && response !== null ? response : {}),
-                liked_by_me:
-                    typeof response?.liked_by_me === "boolean"
-                        ? response.liked_by_me
-                        : nextLiked,
-                likes_count: nextCount,
-            };
-
-            onVideoUpdated?.(updatedVideo);
-        } catch (err) {
-            console.error("Failed to toggle like:", err);
-        } finally {
-            setIsLiking(false);
-        }
-    };
 
     const handlePlayClick = (e) => {
         e.stopPropagation();
