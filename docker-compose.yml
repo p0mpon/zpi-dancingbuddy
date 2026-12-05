@@ -34,6 +34,10 @@ services:
       - ./backend:/app
     ports:
       - "8000:8000"
+    extra_hosts:
+      # Local S3 (profile "s3", see the s3 service): the same address works in the browser
+      # (*.localhost is always this computer) and here (mapped to the host, where port 8333 is published).
+      - "s3.localhost:host-gateway"
     depends_on:
       db:
         # Wait until pg_isready succeeds, not just until the container starts.
@@ -53,6 +57,8 @@ services:
     volumes:
       # Same folder as the backend, so the worker can read the uploaded files in media/.
       - ./backend:/app
+    extra_hosts:
+      - "s3.localhost:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -69,10 +75,46 @@ services:
       CELERY_GRADING_QUEUE: grading
     volumes:
       - ./backend:/app
+    extra_hosts:
+      - "s3.localhost:host-gateway"
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  # Local S3 for trying USE_S3=true without AWS. Only started with the "s3" profile:
+  #   docker compose --profile s3 up -d
+  # SeaweedFS speaks the S3 API (MinIO no longer publishes free Docker images).
+  # The login is in docker/seaweedfs/s3.json (dev-only keys). Private, like the AWS bucket.
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    profiles: ["s3"]
+    command: >
+      server -dir=/data -ip.bind=0.0.0.0
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+      -s3.allowedOrigins=http://localhost:3000
+    volumes:
+      - s3_data:/data
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    ports:
+      # The browser loads presigned links from http://s3.localhost:8333 directly.
+      - "8333:8333"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Creates the bucket once the S3 server is up, then exits (an existing bucket is left as is).
+  s3-init:
+    image: chrislusf/seaweedfs:4.56
+    profiles: ["s3"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - echo "s3.bucket.create -name dancingbuddy" | weed shell -master=s3:9333
+    depends_on:
+      s3:
         condition: service_healthy
 
   dancing-buddy-frontend:
@@ -87,3 +129,4 @@ services:
 
 volumes:
   postgres_data:
+  s3_data:
