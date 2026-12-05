@@ -166,6 +166,7 @@ def normalize_video(
     preset=X264_PRESET,
     crf=X264_CRF,
     keyframe_interval=KEYFRAME_INTERVAL_FRAMES,
+    start_offset_seconds=None,
     max_duration_seconds=None,
     timeout=NORMALIZE_TIMEOUT_SECONDS,
 ):
@@ -175,6 +176,7 @@ def normalize_video(
     fixed keyframe spacing, no metadata.
     When `include_audio` is True and `has_audio` is False, a silent stereo AAC track is generated.
     When `include_audio` is False, audio is omitted (`-an`), skipping audio generation/encoding.
+    When `start_offset_seconds` is provided (> 0), trims that duration from the start (frame-accurate).
     When `max_duration_seconds` is provided (> 0), trims any trailing frames beyond that duration.
     """
     arguments = [
@@ -221,6 +223,10 @@ def normalize_video(
         '-map_metadata', '-1',      # phone videos can contain the GPS location: drop all metadata
         '-movflags', '+faststart',  # index at the start of the file: playback starts before it is fully loaded
     ]
+    if start_offset_seconds is not None and start_offset_seconds > 0:
+        # Output-side -ss trims with frame accuracy (important for WebM with sparse keyframes)
+        # and resets output timestamps to 0 before applying -t.
+        arguments += ['-ss', f'{start_offset_seconds:.3f}']
     if max_duration_seconds is not None and max_duration_seconds > 0:
         arguments += ['-t', f'{max_duration_seconds:.3f}']
     arguments.append(str(dst_path))

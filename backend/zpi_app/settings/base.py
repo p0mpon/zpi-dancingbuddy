@@ -249,7 +249,7 @@ MAILERS = {
 }
 
 
-# Celery (background jobs: video analysis)
+# Celery (background jobs: video analysis & attempt grading)
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html
 
 # Redis is the queue between Django and the worker. "redis" is the compose service name.
@@ -260,3 +260,11 @@ CELERY_TASK_IGNORE_RESULT = True
 # An analysis takes long: a worker process takes one task at a time instead of
 # reserving several, so waiting tasks can go to another free worker.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Queue for dance-attempt tasks (scoring + ultrafast recording re-encode).
+# Defaults to the standard `celery` queue so single-worker deployments keep working;
+# set CELERY_GRADING_QUEUE=grading when running a dedicated `-Q grading` worker.
+CELERY_GRADING_QUEUE = env("CELERY_GRADING_QUEUE", "celery").strip() or "celery"
+CELERY_TASK_ROUTES = {
+    'dance_attempts.tasks.analyse_attempt': {'queue': CELERY_GRADING_QUEUE},
+    'dance_attempts.tasks.normalize_attempt_recording': {'queue': CELERY_GRADING_QUEUE},
+}

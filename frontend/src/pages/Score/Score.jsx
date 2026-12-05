@@ -10,6 +10,7 @@ const NORMALIZATION_POLL_INTERVAL_MS = 500;
 const MAX_NORMALIZATION_POLLS = 30;
 const STALE_UNNORMALIZED_MS = 2 * 60 * 1000;
 const MAX_VIDEO_RETRIES = 2;
+const TIMING_TOLERANCE_SEC = 0.15;
 
 const sleep = (ms, signal) =>
     new Promise((resolve, reject) => {
@@ -528,9 +529,9 @@ export default function Score() {
                                     Score: {(activeFrame.score).toFixed(2)}
                                 </div>
                                 <div className="stat-pill status-pill px-3 py-1 fw-medium">
-                                    {activeFrame.delay_sec > 0.05
+                                    {activeFrame.delay_sec > TIMING_TOLERANCE_SEC
                                         ? 'Too late!'
-                                        : activeFrame.delay_sec < -0.05
+                                        : activeFrame.delay_sec < -TIMING_TOLERANCE_SEC
                                             ? 'Too early!'
                                             : 'On time!'}
                                 </div>
