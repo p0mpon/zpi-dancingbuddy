@@ -2,14 +2,20 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Form, Modal, Spinner} from 'react-bootstrap';
 import {useLocation, useNavigate, useParams} from "react-router-dom";
 import CameraRecorder from '../../components/CameraHandlers/CameraRecorder';
-import {getDanceAttemptStatus, getVideoAnalysis, postDanceAttempt} from "../../api/calls";
+import {
+    getDanceAttemptStatus,
+    getFullLibraryVideo,
+    getMyFullVideo,
+    getMyVideoDetails,
+    getVideoAnalysis,
+    postDanceAttempt,
+} from "../../api/calls";
 import {
     compareLiveFrames,
     computeLiveActivityGate,
     getTimestampWeight,
     LIVE_THRESHOLDS,
 } from '../../components/CameraHandlers/LiveScoring';
-import {VIDEO_LIST_CONFIGS} from "../../config/video_list_config";
 import {SCORES_TABLE} from "../../config/dance_scoring";
 import './Practice.css'
 
@@ -33,9 +39,6 @@ export default function Practice() {
     const { id } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-
-    const config = VIDEO_LIST_CONFIGS.user_specific;
-    const {getVideoDetails, getFullVideo} = config;
 
     const referenceVideoRef = useRef(null);
     const cameraRecorderRef = useRef(null);
@@ -72,6 +75,7 @@ export default function Practice() {
 
     const [currentVideo, setCurrentVideo] = useState(location.state?.currentVideo || null);
     const videoId = currentVideo?.id || (id ? Number(id) : null);
+    const isInitiallyPrivate = location.state?.currentVideo?.visibility?.toLowerCase() === 'private';
 
     useEffect(() => {
         practiceStateRef.current = practiceState;
@@ -107,7 +111,7 @@ export default function Practice() {
 
         const pollStatus = async () => {
             try {
-                const videoDetails = await getVideoDetails(videoId);
+                const videoDetails = await getMyVideoDetails(videoId);
                 if (!isSubscribed) return;
 
                 await evaluateStatus(videoDetails.analysis_status);
@@ -119,7 +123,9 @@ export default function Practice() {
 
         const loadVideoAndCheckStatus = async () => {
             try {
-                const fullVideo = await getFullVideo(videoId);
+                const fullVideo = isInitiallyPrivate
+                    ? await getMyFullVideo(videoId)
+                    : await getFullLibraryVideo(videoId);
                 if (!isSubscribed) {
                     if (fullVideo?.file?.startsWith('blob:')) URL.revokeObjectURL(fullVideo.file);
                     return;
@@ -127,7 +133,15 @@ export default function Practice() {
 
                 createdBlobUrl = fullVideo?.file?.startsWith('blob:') ? fullVideo.file : null;
                 setCurrentVideo(fullVideo);
-                await evaluateStatus(fullVideo.analysis_status);
+
+                const visibility = fullVideo.visibility?.toLowerCase();
+                if (visibility === 'public') {
+                    await evaluateStatus('done');
+                } else if (fullVideo.analysis_status !== undefined) {
+                    await evaluateStatus(fullVideo.analysis_status);
+                } else {
+                    await pollStatus();
+                }
             } catch (err) {
                 console.error("Failed to load full video", err);
                 if (isSubscribed) setStatusError("Failed to load video file.");
@@ -141,7 +155,7 @@ export default function Practice() {
             if (timeoutId) clearTimeout(timeoutId);
             if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
         };
-    }, [videoId]);
+    }, [videoId, isInitiallyPrivate]);
 
     const resetReferenceVideo = useCallback(() => {
         hasStartedRecordingRef.current = false;
