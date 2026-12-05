@@ -5,8 +5,10 @@ import {useVideo} from "../../../../context/VideoContext";
 import {formatDate} from "../../../../utils/date_time_format";
 import './VideoPreviewModal.css'
 import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
+import {useAuth} from "../../../../context/AuthContext";
 
 export default function VideoPreviewModal({switchToVideoView, tabs}) {
+    const {user} = useAuth();
     const [activeTab, setActiveTab] = useState(tabs[0].eventKey);
     const {currentVideo, attempts, onCloseModal} = useVideo();
 
@@ -135,16 +137,18 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                     </div>
                                 )}
 
-                                <div className="mt-auto pt-3">
-                                    <Button
-                                        type="button"
-                                        className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
-                                        onClick={switchToVideoView}
-                                    >
-                                        <PlayFill size={20}/>
-                                        <span>Practice!</span>
-                                    </Button>
-                                </div>
+                                {user?.username && (
+                                    <div className="mt-auto pt-3">
+                                        <Button
+                                            type="button"
+                                            className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
+                                            onClick={switchToVideoView}
+                                        >
+                                            <PlayFill size={20}/>
+                                            <span>Practice!</span>
+                                        </Button>
+                                    </div>
+                                )}
                             </Col>
                         </Row>
                     </Modal.Body>

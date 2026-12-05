@@ -1,11 +1,13 @@
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {getAllDanceAttemptsForVideo, getDanceAttemptsForVideo, reanalyzeDanceAttempt,} from "../api/calls";
 import {VIDEO_LIST_CONFIGS} from "../config/video_list_config";
+import {useAuth} from "./AuthContext";
 
 const VideoContext = createContext(null);
 const ATTEMPTS_POLL_INTERVAL_MS = 2000;
 
 export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, onCloseModal, children }) => {
+    const {user} = useAuth();
     const [currentVideo, setCurrentVideo] = useState(null);
 
     const [attempts, setAttempts] = useState([]);
@@ -41,7 +43,12 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
     }, [videoId]);
 
     useEffect(() => {
-        if (!videoId) return;
+        if (!videoId || !user?.username) {
+            setAttempts([]);
+            setNextAttemptsUrl(null);
+            setLoadingAttempts(false);
+            return;
+        }
         let isMounted = true;
         setLoadingAttempts(true);
         setReanalyzingAll(false);
@@ -59,7 +66,7 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
             .finally(() => { if (isMounted) setLoadingAttempts(false); });
 
         return () => { isMounted = false; };
-    }, [videoId, getDanceAttemptsForVideo]);
+    }, [videoId, getDanceAttemptsForVideo, user?.username]);
 
     const refreshVideo = useCallback(async (refreshedVideoId) => {
         const idToFetch = refreshedVideoId ?? currentVideo?.id;
@@ -76,7 +83,7 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
     }, [currentVideo?.id, getFullVideo, onVideoUpdated]);
 
     const refreshAttempts = useCallback(async ({ loadAll = false } = {}) => {
-        if (!videoId) return [];
+        if (!videoId || !user?.username) return [];
 
         try {
             if (loadAll) {
@@ -116,10 +123,10 @@ export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, on
             console.error("Failed to refresh attempts:", err);
             return [];
         }
-    }, [videoId]);
+    }, [videoId, user?.username]);
 
     const fetchNextAttemptsPage = useCallback(() => {
-        if (!nextAttemptsUrl || !videoId) return Promise.resolve();
+        if (!nextAttemptsUrl || !videoId || !user?.username) return Promise.resolve();
 
         return getDanceAttemptsForVideo(videoId, nextAttemptsUrl)
             .then(data => {
