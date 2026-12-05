@@ -19,6 +19,8 @@ const LIVE_BUFFER_RETENTION_SEC = 1.5;
 const LIVE_OFFSET_MIN_SEC = -0.30;
 const LIVE_OFFSET_MAX_SEC = 0.40;
 const LIVE_OFFSET_EMA_ALPHA = 0.2;
+const LIVE_OFFSET_MIN_CONFIDENCE = 0.45;
+const LIVE_MATCHED_PAIRS_RETENTION_SEC = 5.0;
 
 function SegmentedRingLoader({label}) {
     return (
@@ -46,6 +48,8 @@ export default function Practice() {
     const liveFrameBufferRef = useRef([]);
     const nextChoreoIndexRef = useRef(0);
     const estimatedOffsetRef = useRef(0.0);
+    const lastMatchedTimestampRef = useRef(-Infinity);
+    const lastAlignedDelayRef = useRef(null);
     const matchedPairsRef = useRef([]);
 
     // Accumulators for averaging scores & UI throttling
@@ -234,6 +238,8 @@ export default function Practice() {
         liveFrameBufferRef.current = [];
         nextChoreoIndexRef.current = 0;
         estimatedOffsetRef.current = 0.0;
+        lastMatchedTimestampRef.current = -Infinity;
+        lastAlignedDelayRef.current = null;
         matchedPairsRef.current = [];
 
         intervalScoreSumRef.current = 0;
@@ -287,38 +293,69 @@ export default function Practice() {
                     const framesInWindow = liveFrameBufferRef.current.filter(
                         f => Math.abs(f.timestamp - targetTime) <= windowRadius
                     );
+                    // Enforce monotonic matching so live scoring cannot jump backwards in time
+                    const monotonicFrames = framesInWindow.filter(
+                        f => f.timestamp >= lastMatchedTimestampRef.current
+                    );
+                    const candidateFrames = monotonicFrames.length > 0 ? monotonicFrames : framesInWindow;
 
-                    let bestWeightedScore = -Infinity;
+                    let bestSelectionObjective = -Infinity;
+                    let bestWeightedScore = 0;
                     let bestBreakdown = null;
                     let bestFrame = null;
                     let bestDelay = 0;
+                    let bestAlignedDelay = 0;
 
-                    for (const userFrame of framesInWindow) {
+                    for (const userFrame of candidateFrames) {
                         const result = compareLiveFrames(choreoFrame, userFrame);
                         const delay = userFrame.timestamp - choreoFrame.timestamp_sec;
-                        const weightedScore = result.score * getTimestampWeight(delay - estimatedOffset);
+                        const alignedDelay = delay - estimatedOffset;
+                        const weightedScore = result.score * getTimestampWeight(alignedDelay);
 
-                        if (weightedScore > bestWeightedScore) {
+                        let jumpPenalty = 0;
+                        if (lastAlignedDelayRef.current !== null) {
+                            const jump = Math.abs(alignedDelay - lastAlignedDelayRef.current);
+                            jumpPenalty = LIVE_THRESHOLDS.DELAY_JUMP_PENALTY_PER_SEC *
+                                Math.max(0, jump - LIVE_THRESHOLDS.DELAY_JUMP_GRACE_SEC);
+                        }
+                        const selectionObjective = weightedScore - jumpPenalty;
+
+                        if (selectionObjective > bestSelectionObjective) {
+                            bestSelectionObjective = selectionObjective;
                             bestWeightedScore = weightedScore;
                             bestBreakdown = result.breakdown;
                             bestFrame = userFrame;
                             bestDelay = delay;
+                            bestAlignedDelay = alignedDelay;
                         }
                     }
 
                     if (bestFrame) {
+                        lastMatchedTimestampRef.current = bestFrame.timestamp;
+                        lastAlignedDelayRef.current = bestAlignedDelay;
+
                         matchedPairsRef.current.push({
                             baseFrame: choreoFrame,
                             userFrame: bestFrame,
                         });
+                        const retentionCutoff = choreoFrame.timestamp_sec - LIVE_MATCHED_PAIRS_RETENTION_SEC;
+                        while (
+                            matchedPairsRef.current.length > 0 &&
+                            matchedPairsRef.current[0].baseFrame.timestamp_sec < retentionCutoff
+                        ) {
+                            matchedPairsRef.current.shift();
+                        }
 
-                        const clampedDelay = Math.max(
-                            LIVE_OFFSET_MIN_SEC,
-                            Math.min(LIVE_OFFSET_MAX_SEC, bestDelay)
-                        );
-                        estimatedOffsetRef.current =
-                            (1 - LIVE_OFFSET_EMA_ALPHA) * estimatedOffsetRef.current +
-                            LIVE_OFFSET_EMA_ALPHA * clampedDelay;
+                        // Only adapt latency offset on confident matches so unrelated moves don't corrupt tracking
+                        if (bestWeightedScore >= LIVE_OFFSET_MIN_CONFIDENCE) {
+                            const clampedDelay = Math.max(
+                                LIVE_OFFSET_MIN_SEC,
+                                Math.min(LIVE_OFFSET_MAX_SEC, bestDelay)
+                            );
+                            estimatedOffsetRef.current =
+                                (1 - LIVE_OFFSET_EMA_ALPHA) * estimatedOffsetRef.current +
+                                LIVE_OFFSET_EMA_ALPHA * clampedDelay;
+                        }
 
                         const frameWeight = choreoFrame.frame_weight > 0 ? choreoFrame.frame_weight : 1.0;
                         intervalScoreSumRef.current += bestWeightedScore * frameWeight;

@@ -4,9 +4,14 @@ from full_analysis.choreo_data_model import ChoreoFrame, JointData, ScoredFrame
 from video_analysis.video_frame_model import Frame
 
 # Timing thresholds (relative to the estimated global latency offset)
-TIMESTAMP_WINDOW_THRESHOLD = 0.40       # seconds search window on each side
-TIMESTAMP_TOLERANCE_THRESHOLD = 0.15    # seconds full-credit grace window
-TIMESTAMP_CUTOFF_THRESHOLD = 0.45       # seconds where timestamp weight reaches 0.0
+TIMESTAMP_WINDOW_THRESHOLD = 0.30       # seconds residual search window on each side
+TIMESTAMP_TOLERANCE_THRESHOLD = 0.13    # seconds full-credit grace window
+TIMESTAMP_CUTOFF_THRESHOLD = 0.35       # seconds where timestamp weight reaches 0.0
+
+# Monotonic Viterbi alignment smoothness constraints
+DELAY_JUMP_GRACE_SEC = 0.08             # free timing drift between adjacent keyframes
+DELAY_JUMP_PENALTY_PER_SEC = 0.35       # penalty per second of sudden delay jump
+DUPLICATE_FRAME_PENALTY = 0.05          # discourages collapsing distinct keyframes onto one frame
 
 # Global latency offset search grid (handles consistent human reaction / webcam delay)
 GLOBAL_OFFSET_CANDIDATES_SEC = (-0.30, -0.20, -0.10, 0.0, 0.10, 0.20, 0.30, 0.40)
@@ -17,39 +22,64 @@ OFFSET_SEARCH_MAX_KEYFRAMES = 40
 HIP_HEIGHT_GRACE_THRESHOLD = 0.05
 HIP_HEIGHT_TOLERANCE_THRESHOLD = 0.18
 
-ANGLE_GRACE_THRESHOLD = 18.0            # degrees
-ANGLE_TOLERANCE_THRESHOLD = 55.0        # degrees
+# Non-linear super-Gaussian angle similarity: exp(-(diff / sigma) ** p)
+# Stays forgiving for small errors while dropping sharply beyond moderate misses.
+ANGLE_DECAY_POWER = 3.2
+DEFAULT_ANGLE_SIGMA_DEG = 35.0
+DEFAULT_ANGLE_CUTOFF_DEG = 58.0
+BODY_ROTATION_SIGMA_DEG = 36.0
+BODY_ROTATION_CUTOFF_DEG = 60.0
+
+# Per-joint (sigma_deg, cutoff_deg) scaled to each joint's typical upright range of motion
+JOINT_ANGLE_PARAMS: dict[str, tuple[float, float]] = {
+    "r_shoulder": (35.0, 58.0),
+    "l_shoulder": (35.0, 58.0),
+    "r_shoulder_horiz": (35.0, 58.0),
+    "l_shoulder_horiz": (35.0, 58.0),
+    "r_elbow": (35.0, 58.0),
+    "l_elbow": (35.0, 58.0),
+    "r_hip": (28.0, 50.0),
+    "l_hip": (28.0, 50.0),
+    "r_hip_horiz": (28.0, 50.0),
+    "l_hip_horiz": (28.0, 50.0),
+    "r_knee": (28.0, 50.0),
+    "l_knee": (28.0, 50.0),
+}
 
 # Velocity scoring thresholds (flat + relative, direction-aware; acceleration is omitted)
 SLOW_VELOCITY_THRESHOLD = 30.0          # deg/s
 FAST_VELOCITY_THRESHOLD = 120.0         # deg/s
 VELOCITY_STATIC_GRACE_ABS = 25.0        # deg/s flat grace when reference joint is barely moving
-VELOCITY_STATIC_TOLERANCE_ABS = 85.0    # deg/s flat tolerance when reference joint is barely moving
+VELOCITY_STATIC_TOLERANCE_ABS = 75.0    # deg/s flat tolerance when reference joint is barely moving
 VELOCITY_BLEND_START = 15.0             # deg/s start blending from static to moving similarity
 VELOCITY_BLEND_END = 40.0               # deg/s fully use moving similarity
+VELOCITY_MAX_RATIO = 2.4                # upper ratio cutoff for moving velocity similarity
 
-# Angle vs velocity weights (angle remains dominant even during fast movements)
+# Angle vs velocity weights (angle remains primary while moving velocity carries meaningful weight)
 STATIC_ANGLE_WEIGHT = 0.90
-SLOW_ANGLE_WEIGHT = 0.82
-FAST_ANGLE_WEIGHT = 0.75
+SLOW_ANGLE_WEIGHT = 0.78
+FAST_ANGLE_WEIGHT = 0.68
 
-# Rigid torso-box corner angles vary little between standing still and dancing
-IGNORED_JOINTS = frozenset({"r_torso", "l_torso"})
+# Rigid torso-box corners and low-SNR/low-ROM webcam ankles are excluded from scoring
+IGNORED_JOINTS = frozenset({"r_torso", "l_torso", "r_ankle", "l_ankle"})
 
 # Neutral standing pose reference angles (used to weight actively engaged joints higher)
 NEUTRAL_STANDING_ANGLES = {
     "r_shoulder": 15.0,
     "l_shoulder": 15.0,
+    "r_shoulder_horiz": 95.0,
+    "l_shoulder_horiz": 95.0,
     "r_elbow": 170.0,
     "l_elbow": 170.0,
     "r_hip": 175.0,
     "l_hip": 175.0,
+    "r_hip_horiz": 95.0,
+    "l_hip_horiz": 95.0,
     "r_knee": 175.0,
     "l_knee": 175.0,
-    "r_ankle": 100.0,
-    "l_ankle": 100.0,
 }
 INACTIVE_JOINT_BASE_WEIGHT = 0.12       # active joints receive ~8x the weight of neutral idle joints
+USER_ACTIVITY_SALIENCE_WEIGHT = 0.85    # penalizes moving limbs that the instructor holds neutral
 
 # Whole-body coupling & coherence
 ARITHMETIC_MEAN_BLEND = 0.35
@@ -67,12 +97,19 @@ GLOBAL_POSITION_IDLE_WEIGHT = 0.03
 GLOBAL_HIP_HEIGHT_ACTIVE_THRESHOLD = 0.04
 GLOBAL_ROTATION_ACTIVE_THRESHOLD_DEG = 20.0
 
-# Overall motion-energy gate (penalizes standing still / barely moving without penalizing real dancing)
+# Overall motion-energy & waveform-coherence gate (evaluated on macro time-strided samples
+# so dense 30fps keyframe bursts do not get distorted by 1-frame derivative noise or deadbands)
+MACRO_STEP_MIN_SEC = 0.25
 MIN_REFERENCE_TRAVEL_PER_JOINT_DEG = 30.0
 USER_TRAVEL_JITTER_DEADBAND_DEG = 4.0
 ENERGY_GATE_FULL_RATIO = 0.45
 ENERGY_GATE_FLOOR = 0.10
 ENERGY_GATE_EXPONENT = 1.7
+
+MIN_COHERENCE_MACRO_SAMPLES = 6
+COHERENCE_GATE_FULL_COSINE = 0.45
+COHERENCE_GATE_FLOOR = 0.20
+COHERENCE_GATE_EXPONENT = 1.5
 
 
 def _angular_difference_deg(angle_a: float, angle_b: float) -> float:
@@ -88,10 +125,28 @@ def _get_fixed_similarity(diff: float, grace: float, tolerance: float) -> float:
     return (tolerance - difference) / (tolerance - grace)
 
 
+def _get_angle_similarity(diff: float, sigma: float, cutoff: float) -> float:
+    """
+    Super-Gaussian angle similarity that stays high for small errors and falls off
+    steeply once the error moves into clear mismatch territory.
+    """
+    difference = abs(diff)
+    if difference >= cutoff or sigma <= 0.0:
+        return 0.0
+    return math.exp(-((difference / sigma) ** ANGLE_DECAY_POWER))
+
+
+def _get_joint_angle_similarity(joint_name: str, angle_diff: float) -> float:
+    sigma, cutoff = JOINT_ANGLE_PARAMS.get(
+        joint_name, (DEFAULT_ANGLE_SIGMA_DEG, DEFAULT_ANGLE_CUTOFF_DEG)
+    )
+    return _get_angle_similarity(angle_diff, sigma, cutoff)
+
+
 def _get_velocity_similarity(base_vel: float, compare_vel: float) -> float:
     """
     Direction- and noise-aware velocity similarity combining an absolute floor for
-    slow/stationary joints with a generous ratio band for moving joints.
+    slow/stationary joints with a ratio band for moving joints.
     """
     abs_base = abs(base_vel)
     static_sim = _get_fixed_similarity(
@@ -110,8 +165,8 @@ def _get_velocity_similarity(base_vel: float, compare_vel: float) -> float:
         moving_sim = signed_ratio / 0.6
     elif signed_ratio <= 1.5:
         moving_sim = 1.0
-    elif signed_ratio < 3.0:
-        moving_sim = (3.0 - signed_ratio) / 1.5
+    elif signed_ratio < VELOCITY_MAX_RATIO:
+        moving_sim = (VELOCITY_MAX_RATIO - signed_ratio) / (VELOCITY_MAX_RATIO - 1.5)
     else:
         moving_sim = 0.0
 
@@ -187,10 +242,10 @@ def _compare_frames(
             if abs(global_pos.body_rotation_deg) > GLOBAL_ROTATION_ACTIVE_THRESHOLD_DEG:
                 global_position_active = True
             global_position_scores.append(
-                _get_fixed_similarity(
+                _get_angle_similarity(
                     _angular_difference_deg(global_pos.body_rotation_deg, compare_frame.hip_rotation),
-                    ANGLE_GRACE_THRESHOLD,
-                    ANGLE_TOLERANCE_THRESHOLD,
+                    BODY_ROTATION_SIGMA_DEG,
+                    BODY_ROTATION_CUTOFF_DEG,
                 )
             )
 
@@ -233,10 +288,9 @@ def _compare_frames(
             component_weight = 0.0
             if compare_joint.angle is not None:
                 score += (
-                    _get_fixed_similarity(
+                    _get_joint_angle_similarity(
+                        name,
                         base_joint.angle - compare_joint.angle,
-                        ANGLE_GRACE_THRESHOLD,
-                        ANGLE_TOLERANCE_THRESHOLD,
                     )
                     * angle_weight
                 )
@@ -260,20 +314,24 @@ def _compare_frames(
 
         joint_scores[name] = score
 
-        activity = _get_joint_activity(name, base_joint.angle, base_joint.velocity_deg_per_sec)
-        salience = INACTIVE_JOINT_BASE_WEIGHT + (1.0 - INACTIVE_JOINT_BASE_WEIGHT) * activity
+        ref_activity = _get_joint_activity(
+            name, base_joint.angle, base_joint.velocity_deg_per_sec
+        )
+        # Symmetric salience ensures moving a limb that should stay neutral still carries weight
+        combined_activity = max(ref_activity, USER_ACTIVITY_SALIENCE_WEIGHT * user_activity)
+        salience = INACTIVE_JOINT_BASE_WEIGHT + (1.0 - INACTIVE_JOINT_BASE_WEIGHT) * combined_activity
         weight = salience * base_joint.visibility
 
         weighted_sum += score * weight
         weighted_sqrt_sum += math.sqrt(max(0.0, score)) * weight
         total_weight += weight
 
-        if activity >= 0.35:
+        if ref_activity >= 0.35:
             active_joint_scores.append(score)
 
-        if activity >= FRAME_STILLNESS_MIN_REF_ACTIVITY:
-            eng_weight = activity * base_joint.visibility
-            ref_engagement_sum += activity * eng_weight
+        if ref_activity >= FRAME_STILLNESS_MIN_REF_ACTIVITY:
+            eng_weight = ref_activity * base_joint.visibility
+            ref_engagement_sum += ref_activity * eng_weight
             user_engagement_sum += user_activity * eng_weight
             engagement_weight_sum += eng_weight
 
@@ -319,63 +377,29 @@ def _compare_frames(
     return timestamp_difference, frame_score, joint_scores
 
 
-def _get_best_frame_in_window(
-    base_frame: ChoreoFrame,
-    compare_frames: list[Frame],
-    *,
-    global_offset: float = 0.0,
-) -> tuple[ScoredFrame, Frame | None]:
-    best_frame: Frame | None = None
-    best_timestamp = -1.0
-    best_aligned_delay = 0.0
-    best_weighted_score = float("-inf")
-    best_joint_scores: dict[str, float] = {}
+def _select_macro_indices(base_choreo: list[ChoreoFrame]) -> list[int]:
+    """
+    Subsamples keyframes to roughly even macro intervals (>= MACRO_STEP_MIN_SEC)
+    so dense 30fps bursts don't distort motion energy or waveform correlation.
+    """
+    if not base_choreo:
+        return []
 
-    for compare_frame in compare_frames:
-        timestamp_difference, raw_score, joint_scores = _compare_frames(
-            base_frame, compare_frame
-        )
-        aligned_delay = timestamp_difference - global_offset
-        weighted_score = raw_score * _get_timestamp_weight(aligned_delay)
+    macro_indices = [0]
+    last_time = base_choreo[0].timestamp_sec
+    for idx in range(1, len(base_choreo)):
+        curr_time = base_choreo[idx].timestamp_sec
+        if curr_time - last_time >= MACRO_STEP_MIN_SEC:
+            macro_indices.append(idx)
+            last_time = curr_time
 
-        if (
-            best_frame is None
-            or weighted_score > best_weighted_score
-            or (
-                weighted_score == best_weighted_score
-                and abs(aligned_delay) < abs(best_aligned_delay)
-            )
-        ):
-            best_frame = compare_frame
-            best_timestamp = compare_frame.timestamp
-            best_aligned_delay = aligned_delay
-            best_weighted_score = weighted_score
-            best_joint_scores = joint_scores
+    last_idx = len(base_choreo) - 1
+    if macro_indices[-1] != last_idx and (
+        base_choreo[last_idx].timestamp_sec - base_choreo[macro_indices[-1]].timestamp_sec >= 0.10
+    ):
+        macro_indices.append(last_idx)
 
-    if best_frame is None:
-        return (
-            ScoredFrame(
-                base_frame_id=base_frame.frame_id,
-                compare_frame_id=-1,
-                timestamp_sec=base_frame.timestamp_sec,
-                score=0.0,
-                delay_sec=0.0,
-                joint_scores={},
-            ),
-            None,
-        )
-
-    return (
-        ScoredFrame(
-            base_frame_id=base_frame.frame_id,
-            compare_frame_id=best_frame.frame_id,
-            timestamp_sec=best_timestamp,
-            score=best_weighted_score,
-            delay_sec=best_aligned_delay,
-            joint_scores=best_joint_scores,
-        ),
-        best_frame,
-    )
+    return macro_indices
 
 
 def _compute_activity_gate(
@@ -383,19 +407,28 @@ def _compute_activity_gate(
     matched_frames: list[Frame | None],
 ) -> float:
     """
-    Compares total angular travel across matched keyframes against the reference.
-    Gives 1.0 to anyone genuinely dancing (>= 45% of reference travel) while scaling
-    down stationary / barely-moving attempts.
+    Combines two trajectory-level gates evaluated over macro (~0.25s) samples:
+    1. Energy gate: checks that macro angular travel reaches >= 45% of reference
+       (catches standing still / barely moving without clipping slow moves on dense keyframes).
+    2. Waveform coherence gate: computes pooled cosine similarity of per-joint
+       mean-centered angle trajectories (catches energetic unrelated dancing while
+       staying invariant to keyframe density and forgiving to real dance attempts).
     """
+    macro_indices = _select_macro_indices(base_choreo)
+    if len(macro_indices) < 2:
+        return 1.0
+
     ref_travel = 0.0
     user_travel = 0.0
     tracked_joints: set[str] = set()
 
-    for idx in range(1, len(base_choreo)):
-        prev_base = base_choreo[idx - 1]
-        curr_base = base_choreo[idx]
-        prev_user = matched_frames[idx - 1]
-        curr_user = matched_frames[idx]
+    for m in range(1, len(macro_indices)):
+        prev_idx = macro_indices[m - 1]
+        curr_idx = macro_indices[m]
+        prev_base = base_choreo[prev_idx]
+        curr_base = base_choreo[curr_idx]
+        prev_user = matched_frames[prev_idx]
+        curr_user = matched_frames[curr_idx]
 
         for name, curr_base_joint in curr_base.joints.items():
             if name in IGNORED_JOINTS or curr_base_joint.visibility == 0:
@@ -432,8 +465,65 @@ def _compute_activity_gate(
         return 1.0
 
     energy_ratio = user_travel / ref_travel
-    normalized = min(1.0, max(0.0, energy_ratio / ENERGY_GATE_FULL_RATIO))
-    return ENERGY_GATE_FLOOR + (1.0 - ENERGY_GATE_FLOOR) * (normalized ** ENERGY_GATE_EXPONENT)
+    normalized_energy = min(1.0, max(0.0, energy_ratio / ENERGY_GATE_FULL_RATIO))
+    energy_gate = ENERGY_GATE_FLOOR + (1.0 - ENERGY_GATE_FLOOR) * (
+        normalized_energy ** ENERGY_GATE_EXPONENT
+    )
+
+    if len(macro_indices) < MIN_COHERENCE_MACRO_SAMPLES:
+        return energy_gate
+
+    # Pooled mean-centered pose waveform cosine similarity across tracked joints
+    dot_sum = 0.0
+    ref_sq_sum = 0.0
+    user_sq_sum = 0.0
+
+    for name in tracked_joints:
+        ref_samples: list[float] = []
+        user_samples: list[float | None] = []
+
+        for idx in macro_indices:
+            base_joint = base_choreo[idx].joints.get(name)
+            if base_joint is None or base_joint.visibility == 0:
+                continue
+
+            ref_samples.append(base_joint.angle)
+            user_frame = matched_frames[idx]
+            user_joint = user_frame.joints.get(name) if user_frame is not None else None
+            if (
+                user_joint is not None
+                and user_joint.visibility > 0
+                and user_joint.angle is not None
+            ):
+                user_samples.append(user_joint.angle)
+            else:
+                user_samples.append(None)
+
+        if len(ref_samples) < 2:
+            continue
+
+        ref_mean = sum(ref_samples) / len(ref_samples)
+        valid_user = [u for u in user_samples if u is not None]
+        user_mean = sum(valid_user) / len(valid_user) if valid_user else 0.0
+
+        for r_val, u_val in zip(ref_samples, user_samples):
+            r_dev = r_val - ref_mean
+            ref_sq_sum += r_dev * r_dev
+            if u_val is not None:
+                u_dev = u_val - user_mean
+                dot_sum += r_dev * u_dev
+                user_sq_sum += u_dev * u_dev
+
+    if ref_sq_sum <= 0.0:
+        return energy_gate
+
+    cosine = dot_sum / math.sqrt(ref_sq_sum * user_sq_sum) if user_sq_sum > 0.0 else 0.0
+    normalized_coherence = min(1.0, max(0.0, cosine / COHERENCE_GATE_FULL_COSINE))
+    coherence_gate = COHERENCE_GATE_FLOOR + (1.0 - COHERENCE_GATE_FLOOR) * (
+        normalized_coherence ** COHERENCE_GATE_EXPONENT
+    )
+
+    return min(energy_gate, coherence_gate)
 
 
 def _evaluate_alignment(
@@ -443,10 +533,9 @@ def _evaluate_alignment(
     global_offset: float,
     apply_activity_gate: bool = True,
 ) -> tuple[list[ScoredFrame], float]:
-    final_score_sum = 0.0
-    total_frame_weight = 0.0
-    scored_frames: list[ScoredFrame] = []
-    matched_frames: list[Frame | None] = []
+    # Build per-keyframe candidate lists within the residual sliding window
+    keyframe_candidates: list[list[tuple[int, Frame, float, float, dict[str, float]]]] = []
+    frame_weights: list[float] = []
     next_compare_index = 0
 
     for base_frame in base_choreo:
@@ -468,19 +557,140 @@ def _evaluate_alignment(
         ):
             window_end_index += 1
 
-        compare_frames_in_window = compare_choreo[window_start_index:window_end_index]
-        scored_frame, matched_frame = _get_best_frame_in_window(
-            base_frame,
-            compare_frames_in_window,
-            global_offset=global_offset,
+        candidates: list[tuple[int, Frame, float, float, dict[str, float]]] = []
+        for idx in range(window_start_index, window_end_index):
+            compare_frame = compare_choreo[idx]
+            timestamp_difference, raw_score, joint_scores = _compare_frames(
+                base_frame, compare_frame
+            )
+            aligned_delay = timestamp_difference - global_offset
+            weighted_score = raw_score * _get_timestamp_weight(aligned_delay)
+            candidates.append((idx, compare_frame, weighted_score, aligned_delay, joint_scores))
+
+        keyframe_candidates.append(candidates)
+        frame_weights.append(base_frame.frame_weight if base_frame.frame_weight > 0.0 else 1.0)
+
+    # Monotonic Viterbi DP: prevents backwards time-jumping and dampens sudden delay jitter
+    dp_tables: list[list[tuple[float, int, float]] | None] = [None] * len(base_choreo)
+    backpointers: list[list[int] | None] = [None] * len(base_choreo)
+    prev_non_empty_k: int | None = None
+
+    for k, candidates in enumerate(keyframe_candidates):
+        if not candidates:
+            continue
+
+        fw = frame_weights[k]
+        curr_dp: list[tuple[float, int, float]] = []
+        curr_bp: list[int] = []
+
+        if prev_non_empty_k is None:
+            for curr_idx, _, weighted_score, aligned_delay, _ in candidates:
+                curr_dp.append((weighted_score * fw, curr_idx, aligned_delay))
+                curr_bp.append(-1)
+        else:
+            prev_dp = dp_tables[prev_non_empty_k]
+            assert prev_dp is not None
+
+            for curr_idx, _, weighted_score, curr_delay, _ in candidates:
+                step_gain = weighted_score * fw
+                best_total = float("-inf")
+                best_prev_pos = -1
+
+                for prev_pos, (prev_total, prev_idx, prev_delay) in enumerate(prev_dp):
+                    if prev_idx > curr_idx:
+                        continue
+                    jump = abs(curr_delay - prev_delay)
+                    jump_penalty = (
+                        DELAY_JUMP_PENALTY_PER_SEC
+                        * max(0.0, jump - DELAY_JUMP_GRACE_SEC)
+                        * fw
+                    )
+                    dup_penalty = DUPLICATE_FRAME_PENALTY * fw if curr_idx == prev_idx else 0.0
+                    total = prev_total + step_gain - jump_penalty - dup_penalty
+                    if total > best_total:
+                        best_total = total
+                        best_prev_pos = prev_pos
+
+                # Fallback if timestamps were non-monotonic in input data
+                if best_prev_pos == -1:
+                    for prev_pos, (prev_total, _, prev_delay) in enumerate(prev_dp):
+                        jump = abs(curr_delay - prev_delay)
+                        jump_penalty = (
+                            DELAY_JUMP_PENALTY_PER_SEC
+                            * max(0.0, jump - DELAY_JUMP_GRACE_SEC)
+                            * fw
+                        )
+                        total = prev_total + step_gain - jump_penalty - 0.25 * fw
+                        if total > best_total:
+                            best_total = total
+                            best_prev_pos = prev_pos
+
+                curr_dp.append((best_total, curr_idx, curr_delay))
+                curr_bp.append(best_prev_pos)
+
+        dp_tables[k] = curr_dp
+        backpointers[k] = curr_bp
+        prev_non_empty_k = k
+
+    # Backtrack optimal monotonic alignment
+    chosen_positions: list[int | None] = [None] * len(base_choreo)
+    if prev_non_empty_k is not None:
+        last_dp = dp_tables[prev_non_empty_k]
+        assert last_dp is not None
+        best_pos = max(
+            range(len(last_dp)),
+            key=lambda p: (last_dp[p][0], -abs(last_dp[p][2])),
         )
+        curr_k = prev_non_empty_k
+        while curr_k is not None and best_pos != -1:
+            chosen_positions[curr_k] = best_pos
+            bp_row = backpointers[curr_k]
+            next_pos = bp_row[best_pos] if bp_row is not None else -1
+            prev_k = None
+            for search_k in range(curr_k - 1, -1, -1):
+                if dp_tables[search_k] is not None:
+                    prev_k = search_k
+                    break
+            curr_k = prev_k
+            best_pos = next_pos
+
+    final_score_sum = 0.0
+    total_frame_weight = 0.0
+    scored_frames: list[ScoredFrame] = []
+    matched_frames: list[Frame | None] = []
+
+    for k, base_frame in enumerate(base_choreo):
+        pos = chosen_positions[k]
+        if pos is None:
+            scored_frame = ScoredFrame(
+                base_frame_id=base_frame.frame_id,
+                compare_frame_id=-1,
+                timestamp_sec=base_frame.timestamp_sec,
+                score=0.0,
+                delay_sec=0.0,
+                joint_scores={},
+            )
+            matched_frame = None
+        else:
+            _, best_frame, best_weighted_score, best_aligned_delay, best_joint_scores = (
+                keyframe_candidates[k][pos]
+            )
+            scored_frame = ScoredFrame(
+                base_frame_id=base_frame.frame_id,
+                compare_frame_id=best_frame.frame_id,
+                timestamp_sec=best_frame.timestamp,
+                score=best_weighted_score,
+                delay_sec=best_aligned_delay,
+                joint_scores=best_joint_scores,
+            )
+            matched_frame = best_frame
 
         scored_frames.append(scored_frame)
         matched_frames.append(matched_frame)
 
-        frame_weight = base_frame.frame_weight if base_frame.frame_weight > 0.0 else 1.0
-        final_score_sum += scored_frame.score * frame_weight
-        total_frame_weight += frame_weight
+        fw = frame_weights[k]
+        final_score_sum += scored_frame.score * fw
+        total_frame_weight += fw
 
     final_score = (
         final_score_sum / total_frame_weight

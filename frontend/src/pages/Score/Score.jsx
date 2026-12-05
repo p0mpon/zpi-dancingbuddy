@@ -10,7 +10,7 @@ const NORMALIZATION_POLL_INTERVAL_MS = 500;
 const MAX_NORMALIZATION_POLLS = 30;
 const STALE_UNNORMALIZED_MS = 2 * 60 * 1000;
 const MAX_VIDEO_RETRIES = 2;
-const TIMING_TOLERANCE_SEC = 0.15;
+const TIMING_TOLERANCE_SEC = 0.13;
 
 const sleep = (ms, signal) =>
     new Promise((resolve, reject) => {

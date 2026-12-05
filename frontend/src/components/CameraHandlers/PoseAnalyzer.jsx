@@ -16,8 +16,12 @@ const JOINT_CONFIG = {
     l_elbow: [11, 13, 15],
     r_shoulder: [24, 12, 14],
     l_shoulder: [23, 11, 13],
+    r_shoulder_horiz: [11, 12, 14],
+    l_shoulder_horiz: [12, 11, 13],
     r_hip: [12, 24, 26],
     l_hip: [11, 23, 25],
+    r_hip_horiz: [23, 24, 26],
+    l_hip_horiz: [24, 23, 25],
     r_knee: [24, 26, 28],
     l_knee: [23, 25, 27],
     r_ankle: [26, 28, 32],
@@ -97,7 +101,6 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
 
     const previousLiveFrameRef = useRef(null);
     const hipYHistoryRef = useRef([]);
-
     const recordingStartTimeRef = useRef(null);
     const previousFrameTimeRef = useRef(null);
 
