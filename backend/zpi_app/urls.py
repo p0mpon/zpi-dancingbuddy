@@ -37,7 +37,6 @@ auth_urls = [
     path('password-reset/', PasswordResetView.as_view(), name='auth-password-reset'),
 ]
 
-# @TODO static files and media files in django - django-storages
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -52,8 +51,8 @@ urlpatterns = [
 # like avatars: a private video's thumbnail URL is only ever shown to its owner, but the URL itself is not protected.
 # Only these two folders: videos/ and dance_attempt/ must NOT be served this way, because their access (private /
 # public / owner only) is checked by the API endpoints (/stream/) and a plain file route would bypass it.
-# Production needs a real file server (nginx) with the same restriction.
-if settings.DEBUG:
+# With USE_S3 these links point to S3 (presigned), so this local route isn't needed.
+if settings.DEBUG and not settings.USE_S3:
     # lstrip: Django turns MEDIA_URL into '/media/', but URL patterns are matched without the leading slash.
     media_prefix = settings.MEDIA_URL.lstrip('/')
     urlpatterns += [

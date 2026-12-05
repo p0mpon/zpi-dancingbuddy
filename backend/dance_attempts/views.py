@@ -21,7 +21,7 @@ from . import services
 from .models import DanceAttempt
 from .serializers import DanceAttemptDetailSerializer, DanceAttemptSerializer, DanceAttemptUploadSerializer
 from core.validators import parse_positive_int_param
-from core.streaming import range_file_response
+from core.streaming import stored_file_response
 
 
 class DanceAttemptViewSet(
@@ -126,7 +126,7 @@ class DanceAttemptViewSet(
         if not attempt.recording:
             raise Http404
         file_name = attempt.recording.name
-        return range_file_response(
+        return stored_file_response(
             request,
             attempt.recording,
             mimetypes.guess_type(file_name)[0] or 'application/octet-stream',

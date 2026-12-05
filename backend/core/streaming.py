@@ -6,12 +6,15 @@ offset itself and sends `Range: bytes=12345678-`. We answer 206 Partial Content 
 only those bytes. Django's FileResponse can't do this (it always sends the whole file).
 https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests
 
-Production: Django should only check permissions and let nginx send the bytes
-(X-Accel-Redirect header); nginx handles Range itself and is much faster at it.
+On S3 (USE_S3=true) Django doesn't send the bytes at all: stored_file_response() answers
+with a redirect to a short-lived presigned S3 link, and the player sends its Range requests
+to S3 directly. The permission check before it stays in the view, as before.
 """
 
-from django.http import FileResponse, HttpResponse, StreamingHttpResponse
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect, StreamingHttpResponse
 from django.utils.http import content_disposition_header
+
+from core.files import is_local_storage
 
 CHUNK_SIZE = 64 * 1024  # bytes read from disk and sent per step
 
@@ -108,3 +111,25 @@ def range_file_response(request, file_field, content_type, *, as_attachment=Fals
     # Tells the player it may send Range requests (needed for seeking).
     response['Accept-Ranges'] = 'bytes'
     return response
+
+
+def stored_file_response(request, file_field, content_type, *, as_attachment=False, filename=None):
+    """Respond with the file of a FileField, wherever it is stored. Call it after the permission check.
+
+    Local disk: Django sends the bytes itself (range_file_response).
+    S3: 302 redirect to a presigned link. The browser follows it and gets the file from S3,
+    which handles Range (seeking) itself. The link works for anyone who has it, but only
+    for AWS_QUERYSTRING_EXPIRE seconds; asking this URL again gives a new one, after a new check.
+    """
+    if is_local_storage(file_field.storage):
+        return range_file_response(
+            request, file_field, content_type, as_attachment=as_attachment, filename=filename,
+        )
+
+    # S3 sends these headers back with the file, as if the object had them, so the browser
+    # gets the same Content-Type and download name as from range_file_response.
+    # (They are part of the signature: nobody can change them in the link.)
+    parameters = {'ResponseContentType': content_type}
+    if as_attachment:
+        parameters['ResponseContentDisposition'] = content_disposition_header(True, filename)
+    return HttpResponseRedirect(file_field.storage.url(file_field.name, parameters=parameters))

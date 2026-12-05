@@ -58,7 +58,7 @@ from .models import Video
 from .pagination import VideoPagination
 from .serializers import LibraryVideoSerializer, VideoSerializer, VideoUploadSerializer
 from .services import VideoServiceError
-from core.streaming import range_file_response
+from core.streaming import stored_file_response
 
 
 class VideoViewSet(viewsets.ViewSet):
@@ -138,7 +138,7 @@ class VideoViewSet(viewsets.ViewSet):
         content_type = mimetypes.guess_type(file_name)[0] or 'application/octet-stream'
         extension = file_name.rsplit('.', 1)[-1]
         # A plain Django response is fine here: DRF passes any HttpResponse through unchanged.
-        return range_file_response(
+        return stored_file_response(
             request,
             video.path_to_resource,
             content_type,

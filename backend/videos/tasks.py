@@ -15,13 +15,13 @@ Like views, tasks don't write to the DB themselves; they call videos/services.py
 """
 
 import logging
-import os
 import tempfile
 from pathlib import Path
 
 from celery import shared_task
 from django.core.files import File
 
+from core.files import local_copy
 from core.ffmpeg import (
     FFmpegError,
     FFmpegTimeout,
@@ -74,24 +74,26 @@ def normalize_video_file(self, video_id):
         return
 
     try:
-        path = video.path_to_resource.path      # .path works for local disk (FileSystemStorage)
-        if not os.path.isfile(path):
+        # Asked through the storage, so it works on local disk and on S3 alike.
+        if not video.path_to_resource.storage.exists(video.path_to_resource.name):
             _fail(video_id, AnalysisError.FILE_MISSING)
             return
 
         if not video.is_normalized:
-            info = probe_video(path)
-            if info is None:
-                # ffprobe can't read it, or there is no video stream: retrying won't help.
-                _fail(video_id, AnalysisError.UNREADABLE)
-                return
-
-            with tempfile.TemporaryDirectory() as temp_dir:     # removed even if something raises
-                output = Path(temp_dir) / 'normalized.mp4'
-                normalize_video(path, output, has_audio=info.has_audio)     # the original is only read
-                if services.update_video_file(video_id=video_id, new_path=output) is None:
-                    logger.info('Analysis of video %s stopped: deleted', video_id)
+            # ffmpeg needs a file on disk: on S3 this downloads a temporary copy.
+            with local_copy(video.path_to_resource) as path:
+                info = probe_video(path)
+                if info is None:
+                    # ffprobe can't read it, or there is no video stream: retrying won't help.
+                    _fail(video_id, AnalysisError.UNREADABLE)
                     return
+
+                with tempfile.TemporaryDirectory() as temp_dir:     # removed even if something raises
+                    output = Path(temp_dir) / 'normalized.mp4'
+                    normalize_video(path, output, has_audio=info.has_audio)     # the original is only read
+                    if services.update_video_file(video_id=video_id, new_path=output) is None:
+                        logger.info('Analysis of video %s stopped: deleted', video_id)
+                        return
     except FFmpegTimeout as error:      # a busy server can make a good file time out
         _retry_or_fail(self, error, video_id, AnalysisError.NORMALIZATION_TIMEOUT)
         return
@@ -106,10 +108,9 @@ def normalize_video_file(self, video_id):
     analyse_video.delay(video_id)
 
 
-def _make_thumbnail(video):
-    """Frame from the middle of the (normalized) video as WebP. Never fails the analysis."""
+def _make_thumbnail(video, path):
+    """Frame from the middle of the (normalized) video at `path` as WebP. Never fails the analysis."""
     try:
-        path = video.path_to_resource.path
         duration = read_duration_seconds(path)
         at_seconds = duration / 2 if duration else THUMBNAIL_FALLBACK_SECONDS
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -130,11 +131,12 @@ def analyse_video(video_id):
     if video is None:  # deleted meanwhile
         return
 
-    if not video.thumbnail:
-        _make_thumbnail(video)
-
     try:
-        result = run_analysis(video.path_to_resource.path)
+        # One local copy for both steps (on S3 the video is downloaded once, not twice).
+        with local_copy(video.path_to_resource) as path:
+            if not video.thumbnail:
+                _make_thumbnail(video, path)
+            result = run_analysis(path)
     except Exception as e:
         logger.exception('Analysis of video %s failed', video_id)
         logger.exception('Cause: %s', e)
