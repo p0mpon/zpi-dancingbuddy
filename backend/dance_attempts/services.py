@@ -21,10 +21,10 @@ def start_attempt_analysis(*, attempt):
     analyse_attempt.delay(attempt.pk)
 
 
-def start_attempt_normalization(*, attempt):
+def start_attempt_normalization(*, attempt, start_offset_seconds: float = 0.0):
     """Queues the re-encoding of the recording (run by Celery). Always called through transaction.on_commit."""
     from .tasks import normalize_attempt_recording
-    normalize_attempt_recording.delay(attempt.pk)
+    normalize_attempt_recording.delay(attempt.pk, start_offset_seconds=start_offset_seconds)
 
 
 def get_attempts_for_user_with_score_diffs(user, video_id=None):
@@ -99,13 +99,10 @@ def create_attempt(
             status=AnalysisStatus.PENDING
         )
 
+        # analyse_attempt chains normalize_attempt_recording once it has estimated
+        # the global latency offset so the normalized MP4 is trimmed to match.
         transaction.on_commit(
             lambda: start_attempt_analysis(attempt=attempt),
-            robust=True
-        )
-        # Independent of the scoring: the score doesn't need the recording. Both start together.
-        transaction.on_commit(
-            lambda: start_attempt_normalization(attempt=attempt),
             robust=True
         )
 
@@ -128,10 +125,16 @@ def mark_attempt_processing(*, attempt_id: int) -> bool:
     return updated_count > 0
 
 
-def update_attempt_recording(*, attempt_id: int, new_path) -> Optional[str]:
+def update_attempt_recording(
+    *,
+    attempt_id: int,
+    new_path,
+    trim_offset_seconds: float = 0.0,
+) -> Optional[str]:
     """
     Moves the normalized file at new_path (a temp file) to dance_attempt/normalized/, points the
-    attempt at it, sets is_normalized and deletes the original once the update is committed.
+    attempt at it, sets is_normalized and recording_trim_offset, and deletes the original once
+    the update is committed.
     Returns the new file name, or None if the attempt was deleted meanwhile (nothing is kept).
     """
     attempt = DanceAttempt.objects.filter(pk=attempt_id).first()
@@ -146,6 +149,7 @@ def update_attempt_recording(*, attempt_id: int, new_path) -> Optional[str]:
     updated_count = DanceAttempt.objects.filter(pk=attempt_id).update(
         recording=new_name,
         is_normalized=True,
+        recording_trim_offset=max(0.0, float(trim_offset_seconds)),
         updated_at=timezone.now(),
     )
     if updated_count == 0:      # deleted between the read and the update
