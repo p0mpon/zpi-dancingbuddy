@@ -35,7 +35,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
             ) : (
                 <Heart size={22} className="classic-video-card__heart-icon"/>
             )}
-    </span>
+        </span>
     );
 
     return (
@@ -43,7 +43,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
             className="classic-video-card w-100 border-0 overflow-hidden"
             onClick={() => showPreview?.(video)}
         >
-            <div className="classic-video-card__inner d-flex flex-column flex-md-row">
+            <div className="classic-video-card__inner d-flex">
                 <div className="classic-video-card__thumb flex-shrink-0 bg-dark">
                     {video.thumbnail_url ? (
                         <img
@@ -89,25 +89,26 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                     <>
                                         <span>
                                             video by{" "}
+                                        </span>
+                                        <span className="d-inline-flex align-items-center flex-nowrap gap-2">
                                             <span className="classic-video-card__author-name">
                                                 {video.author_nickname}
                                             </span>
+                                            <UserAvatar
+                                                avatarUrl={video.author_avatar_url}
+                                                size="22px"
+                                            />
                                         </span>
-                                        <UserAvatar
-                                            avatarUrl={video.author_avatar_url}
-                                            size="22px"
-                                        />
-
                                         {video.is_mine && (
                                             <span className="classic-video-card__by-you-chip">
-                                                    by You
-                                                </span>
+                                                by You
+                                            </span>
                                         )}
 
                                         {video.visibility === "private" && (
                                             <span className="classic-video-card__private-badge">
                                                 Private
-                                                </span>
+                                            </span>
                                         )}
                                     </>
                                 ) : (
@@ -115,7 +116,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                         {video.visibility === "private" && (
                                             <span className="classic-video-card__private-badge">
                                                 Private
-                                                </span>
+                                            </span>
                                         )}
                                     </>
                                 )}
