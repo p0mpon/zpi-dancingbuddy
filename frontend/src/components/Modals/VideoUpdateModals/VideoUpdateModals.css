@@ -73,12 +73,15 @@
 }
 
 .editor-primary-btn {
-    background-color: #775f8c !important;
-    border-color: #775f8c !important;
-    color: #ffffff !important;
+    background-color: var(--purple-5) !important;
+    border-color: var(--purple-5) !important;
+    color: var(--white) !important;
     font-weight: 600 !important;
     border-radius: 8px !important;
-    padding: 0.55rem 1.4rem !important;
+    padding: 0.55rem 1rem !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+    min-height: 42px;
 }
 
 .editor-primary-btn:hover:not(:disabled) {
@@ -87,6 +90,26 @@
 }
 
 .editor-primary-btn:disabled {
+    opacity: 0.5;
+}
+
+.editor-secondary-btn {
+    background-color: transparent !important;
+    border: 1px solid var(--purple-5) !important;
+    color: var(--purple-6) !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    padding: 0.55rem 1.4rem !important;
+}
+
+.editor-secondary-btn:hover:not(:disabled) {
+    background-color: rgba(119, 95, 140, 0.2) !important;
+    border-color: #886e9f !important;
+    color: var(--white) !important;
+}
+
+.editor-secondary-btn:disabled {
     opacity: 0.5;
 }
 
