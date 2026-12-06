@@ -351,10 +351,11 @@ export default function UserDashboard() {
 
                             <Form onSubmit={handleProfileSubmit}>
                                 <Form.Group controlId="accountNickname" className="mb-4">
-                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                    <Form.Label htmlFor="nickname" className="d-block mb-2 fw-semibold text-white">
                                         Nickname
                                     </Form.Label>
                                     <Form.Control
+                                        id="nickname"
                                         type="text"
                                         value={nickname}
                                         onChange={(e) => setNickname(e.target.value)}
@@ -365,7 +366,7 @@ export default function UserDashboard() {
                                 </Form.Group>
 
                                 <Form.Group controlId="accountAvatar" className="mb-4">
-                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                    <Form.Label htmlFor="avatar" className="d-block mb-2 fw-semibold text-white">
                                         Avatar
                                     </Form.Label>
                                     <div className="d-flex align-items-center gap-3">
@@ -374,6 +375,7 @@ export default function UserDashboard() {
                                             size={44}
                                         />
                                         <input
+                                            id="avatar"
                                             ref={fileInputRef}
                                             type="file"
                                             accept="image/*"
@@ -404,10 +406,12 @@ export default function UserDashboard() {
                                 </Form.Group>
 
                                 <Form.Group controlId="accountBio" className="mb-4">
-                                    <Form.Label className="d-block mb-2 fw-semibold text-white">
+                                    <Form.Label htmlFor="account-description"
+                                                className="d-block mb-2 fw-semibold text-white">
                                         Bio
                                     </Form.Label>
                                     <Form.Control
+                                        id="account-description"
                                         as="textarea"
                                         rows={4}
                                         value={bio}
