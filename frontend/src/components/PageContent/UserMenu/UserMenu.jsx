@@ -1,6 +1,6 @@
 import React from 'react';
-import {Dropdown, Image} from "react-bootstrap";
-import {BoxArrowRight, Camera, Person} from "react-bootstrap-icons";
+import {Dropdown} from "react-bootstrap";
+import {BoxArrowRight, Person} from "react-bootstrap-icons";
 import {useNavigate} from 'react-router-dom';
 import {useAuth} from "../../../context/AuthContext";
 import UserAvatar from "../UserAvatar";
@@ -10,12 +10,12 @@ export default function UserMenu() {
     const navigate = useNavigate();
     const {user} = useAuth();
     return (
-        <Dropdown align="end">
+        <Dropdown align="end" className="user-menu">
             <Dropdown.Toggle
                 as="div"
                 id="user-menu-dropdown"
                 style={{cursor: 'pointer'}}
-                className="d-flex align-items-center"
+                className="d-flex align-items-center justify-content-center"
             >
                 <UserAvatar avatarUrl={user?.avatar_url} size={'38px'} />
             </Dropdown.Toggle>
