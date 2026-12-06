@@ -364,5 +364,15 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
         onRecordingCompleteRef.current?.(payload);
     }, []);
 
-    return { isReady, error, startPreview, stopPreview, startRecording, stopRecording };
+    const cancelRecording = useCallback(() => {
+        recordingRef.current = false;
+        rawPayloadRef.current = [];
+        lastValidWorldLandmarksRef.current = null;
+        lastValidImageLandmarksRef.current = null;
+        previousLiveFrameRef.current = null;
+        recordingStartTimeRef.current = null;
+        previousFrameTimeRef.current = null;
+    }, []);
+
+    return { isReady, error, startPreview, stopPreview, startRecording, stopRecording, cancelRecording };
 }
