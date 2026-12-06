@@ -63,7 +63,7 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
 
                     <Modal.Body className="preview-modal-body p-0">
                         <Row className="preview-modal-row g-0">
-                            <Col md={8} className="preview-tabs-col d-flex flex-column px-4 pt-3 pb-4">
+                            <Col lg={8} className="preview-tabs-col d-flex flex-column px-4 pt-3 pb-4">
                                 <Tabs
                                     id="preview-details"
                                     activeKey={activeTab}
@@ -78,10 +78,9 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                 </Tabs>
                             </Col>
 
-                            <Col md={4} className="preview-sidebar-col d-flex flex-column px-4 pt-3 pb-4">
+                            <Col lg={4} className="preview-sidebar-col d-flex flex-column px-4 pt-3 pb-4">
                                 <div
-                                    className={`ratio ${
-                                        isVertical ? "ratio-9x16" : "ratio-16x9"
+                                    className={`ratio ${isVertical ? "ratio-9x16" : "ratio-16x9"
                                     } preview-video-box rounded-3 overflow-hidden mb-3 flex-shrink-0 bg-dark`}
                                 >
                                     <video
@@ -92,8 +91,7 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                         muted
                                         poster={currentVideo.thumbnail_url}
                                         onLoadedMetadata={handleLoadedMetadata}
-                                        className={`w-100 h-100 ${
-                                            isVertical ? "object-fit-contain" : "object-fit-cover"
+                                        className={`w-100 h-100 ${isVertical ? "object-fit-contain" : "object-fit-cover"
                                         }`}
                                     />
                                 </div>
@@ -140,19 +138,21 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                         </div>
                                     </div>
                                 )}
-
-                                {user?.username && (
-                                    <div className="mt-auto pt-3">
-                                        <Button
-                                            type="button"
-                                            className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
-                                            onClick={switchToVideoView}
-                                        >
-                                            <PlayFill size={20}/>
+                                <div className="mt-auto pt-3">
+                                    <Button
+                                        type="button"
+                                        className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
+                                        disabled={!user?.username}
+                                        onClick={switchToVideoView}
+                                    >
+                                        <PlayFill size={24} className="flex-shrink-0"/>
+                                        {user?.username ? (
                                             <span>Practice!</span>
-                                        </Button>
-                                    </div>
-                                )}
+                                        ) : (
+                                            <span>Login to Practice</span>
+                                        )}
+                                    </Button>
+                                </div>
                             </Col>
                         </Row>
                     </Modal.Body>
