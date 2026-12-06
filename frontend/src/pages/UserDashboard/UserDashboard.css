@@ -11,10 +11,6 @@
     background-color: var(--black);
 }
 
-.ud-avatar-sm {
-    border: 1px solid var(--purple-3);
-}
-
 .ud-muted-text {
     color: var(--purple-6);
 }
@@ -73,4 +69,16 @@
 
 .ud-modal-backdrop {
     background-color: var(--black);
+}
+
+.alert.ud-bg-danger {
+    --bs-alert-bg: var(--red);
+    background-color: var(--red) !important;
+    border-color: transparent;
+}
+
+.alert.ud-bg-success {
+    --bs-alert-bg: var(--green-dark);
+    background-color: var(--green-dark) !important;
+    border-color: transparent;
 }

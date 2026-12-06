@@ -5,10 +5,16 @@ import {useVideo} from "../../../../context/VideoContext";
 import {formatDate} from "../../../../utils/date_time_format";
 import './VideoPreviewModal.css'
 import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
+import {useAuth} from "../../../../context/AuthContext";
+import {useVideoLikes} from "../../../../hooks/useVideoLikes";
+import {useNavigate} from "react-router-dom";
 
 export default function VideoPreviewModal({switchToVideoView, tabs}) {
+    const {user} = useAuth();
+    const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState(tabs[0].eventKey);
-    const {currentVideo, attempts, onCloseModal} = useVideo();
+    const {currentVideo, attempts, onCloseModal, updateVideoState} = useVideo();
+    const {isLiked, isLiking, handleLikeClick} = useVideoLikes(currentVideo, updateVideoState);
 
     const [isVertical, setIsVertical] = useState(false);
 
@@ -24,6 +30,12 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
         : null;
     const bestAttempt = attempts.find((a) => a.score === bestScore) || (attempts.length > 0 ? attempts[0] : null);
 
+    const switchToLogin = () => {
+        navigate("/login", {
+            state: {},
+        });
+    }
+
     return (
         <Modal
             show={true}
@@ -38,9 +50,9 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                     <Modal.Header
                         className="preview-modal-header d-flex align-items-center justify-content-between px-4 pt-3 pb-3">
                         <div className="d-flex align-items-center gap-3 flex-wrap">
-                            <h5 className="preview-modal-title mb-0 fw-bold">
+                            <h1 className="preview-modal-title mb-0 fw-bold">
                                 {currentVideo.title}
-                            </h5>
+                            </h1>
                             {currentVideo.difficulty && (
                                 <span className="preview-difficulty-badge">
                                     {getOptionLabel(DIFFICULTY_OPTIONS, currentVideo.difficulty)}
@@ -53,31 +65,30 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                             onClick={onCloseModal}
                             aria-label="Close"
                         >
-                            <XLg size={16} strokeWidth={2.2} />
+                            <XLg size={16} strokeWidth={2.2}/>
                         </button>
                     </Modal.Header>
 
                     <Modal.Body className="preview-modal-body p-0">
                         <Row className="preview-modal-row g-0">
-                            <Col md={8} className="preview-tabs-col d-flex flex-column px-4 pt-3 pb-4">
+                            <Col lg={8} className="preview-tabs-col d-flex flex-column px-4 pt-3 pb-4">
                                 <Tabs
                                     id="preview-details"
                                     activeKey={activeTab}
                                     onSelect={(tab) => setActiveTab(tab)}
                                     className="preview-tabs mb-3 flex-shrink-0"
                                 >
-                                    {tabs.map(({ eventKey, title, Component }) => (
+                                    {tabs.map(({eventKey, title, Component}) => (
                                         <Tab key={eventKey} eventKey={eventKey} title={title} tabClassName="tab-format">
-                                            <Component />
+                                            <Component/>
                                         </Tab>
                                     ))}
                                 </Tabs>
                             </Col>
 
-                            <Col md={4} className="preview-sidebar-col d-flex flex-column px-4 pt-3 pb-4">
+                            <Col lg={4} className="preview-sidebar-col d-flex flex-column px-4 pt-3 pb-4">
                                 <div
-                                    className={`ratio ${
-                                        isVertical ? "ratio-9x16" : "ratio-16x9"
+                                    className={`ratio ${isVertical ? "ratio-9x16" : "ratio-16x9"
                                     } preview-video-box rounded-3 overflow-hidden mb-3 flex-shrink-0 bg-dark`}
                                 >
                                     <video
@@ -88,8 +99,7 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                         muted
                                         poster={currentVideo.thumbnail_url}
                                         onLoadedMetadata={handleLoadedMetadata}
-                                        className={`w-100 h-100 ${
-                                            isVertical ? "object-fit-contain" : "object-fit-cover"
+                                        className={`w-100 h-100 ${isVertical ? "object-fit-contain" : "object-fit-cover"
                                         }`}
                                     />
                                 </div>
@@ -98,24 +108,26 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                     <button
                                         type="button"
                                         className="preview-like-btn p-0 border-0 bg-transparent"
-                                        aria-label="Like video"
+                                        disabled={isLiking}
+                                        aria-label={isLiked ? "Unlike video" : "Like video"}
+                                        onClick={handleLikeClick}
                                     >
-                                        {currentVideo.is_liked ? (
-                                            <HeartFill size={22} />
+                                        {isLiked ? (
+                                            <HeartFill size={22}/>
                                         ) : (
-                                            <Heart size={22} />
+                                            <Heart size={22}/>
                                         )}
                                     </button>
 
                                     <div className="d-flex flex-column align-items-end gap-1 preview-stats">
                                         <span className="d-inline-flex align-items-center gap-2">
                                             {Number(currentVideo.likes_count || 0).toLocaleString()}
-                                            <Heart size={14} />
+                                            <Heart size={14}/>
                                         </span>
                                         {currentVideo.times_played != null && (
                                             <span className="d-inline-flex align-items-center gap-2">
                                                 {currentVideo.times_played}
-                                                <PlayFill size={14} />
+                                                <PlayFill size={14}/>
                                             </span>
                                         )}
                                     </div>
@@ -134,15 +146,18 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                         </div>
                                     </div>
                                 )}
-
                                 <div className="mt-auto pt-3">
                                     <Button
                                         type="button"
                                         className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
-                                        onClick={switchToVideoView}
+                                        onClick={user?.username ? switchToVideoView : switchToLogin}
                                     >
-                                        <PlayFill size={20}/>
-                                        <span>Practice!</span>
+                                        <PlayFill size={24} className="flex-shrink-0"/>
+                                        {user?.username ? (
+                                            <span>Practice!</span>
+                                        ) : (
+                                            <span>Login to Practice</span>
+                                        )}
                                     </Button>
                                 </div>
                             </Col>

@@ -4,7 +4,7 @@ import React from "react";
 export default function UserAvatar({avatarUrl, size}) {
     return (
         <div
-            className="rounded-circle bg-secondary border border-secondary overflow-hidden d-flex align-items-center justify-content-center shadow-sm"
+            className="rounded-circle bg-secondary border border-secondary overflow-hidden d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
             style={{width: size, height: size}}
         >
             <Image
