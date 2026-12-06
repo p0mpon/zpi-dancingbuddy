@@ -7,9 +7,11 @@ import './VideoPreviewModal.css'
 import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
 import {useAuth} from "../../../../context/AuthContext";
 import {useVideoLikes} from "../../../../hooks/useVideoLikes";
+import {useNavigate} from "react-router-dom";
 
 export default function VideoPreviewModal({switchToVideoView, tabs}) {
     const {user} = useAuth();
+    const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState(tabs[0].eventKey);
     const {currentVideo, attempts, onCloseModal, updateVideoState} = useVideo();
     const {isLiked, isLiking, handleLikeClick} = useVideoLikes(currentVideo, updateVideoState);
@@ -28,6 +30,12 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
         : null;
     const bestAttempt = attempts.find((a) => a.score === bestScore) || (attempts.length > 0 ? attempts[0] : null);
 
+    const switchToLogin = () => {
+        navigate("/login", {
+            state: {},
+        });
+    }
+
     return (
         <Modal
             show={true}
@@ -42,9 +50,9 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                     <Modal.Header
                         className="preview-modal-header d-flex align-items-center justify-content-between px-4 pt-3 pb-3">
                         <div className="d-flex align-items-center gap-3 flex-wrap">
-                            <h5 className="preview-modal-title mb-0 fw-bold">
+                            <h1 className="preview-modal-title mb-0 fw-bold">
                                 {currentVideo.title}
-                            </h5>
+                            </h1>
                             {currentVideo.difficulty && (
                                 <span className="preview-difficulty-badge">
                                     {getOptionLabel(DIFFICULTY_OPTIONS, currentVideo.difficulty)}
@@ -142,8 +150,7 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                     <Button
                                         type="button"
                                         className="preview-practice-btn w-100 d-flex align-items-center justify-content-center gap-2"
-                                        disabled={!user?.username}
-                                        onClick={switchToVideoView}
+                                        onClick={user?.username ? switchToVideoView : switchToLogin}
                                     >
                                         <PlayFill size={24} className="flex-shrink-0"/>
                                         {user?.username ? (
