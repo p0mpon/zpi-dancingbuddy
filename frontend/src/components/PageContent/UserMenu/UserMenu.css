@@ -31,11 +31,26 @@
 }
 
 .user-menu__dropdown .user-menu__logout {
-    color: var(--red);
+    color: var(--red-light);
 }
 
 .user-menu__dropdown .user-menu__logout:hover,
 .user-menu__dropdown .user-menu__logout:focus {
-    background-color: color-mix(in srgb, var(--red) 18%, transparent);
-    color: var(--red);
+    background-color: color-mix(in srgb, var(--red-light) 18%, transparent);
+    color: var(--red-light);
+}
+
+.user-menu {
+    position: relative;
+}
+
+@media (max-width: 767.98px) {
+    .user-menu .user-menu__dropdown.dropdown-menu {
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        z-index: 1050;
+    }
 }

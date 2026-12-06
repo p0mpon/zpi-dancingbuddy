@@ -13,14 +13,14 @@ function ScoreDelta({label, value}) {
     }
 
     const isPositive = value >= 0;
-    const colorClass = isPositive ? "text-success" : "text-danger";
+    const colorClass = isPositive ? "attempt-text-positive" : "attempt-text-negative";
     const symbol = isPositive ? "▴" : "▾";
 
     return (
         <span className={`d-inline-flex align-items-center gap-1 small fw-semibold ${colorClass}`}>
             <span>{symbol}</span>
             <span>{Math.abs(value)}</span>
-            {label && <span className="text-secondary fw-normal">{label}</span>}
+            {label && <span className="text-light opacity-75 fw-normal">{label}</span>}
         </span>
     );
 }
@@ -66,13 +66,13 @@ export default function DanceAttemptsTab() {
             ) : attempts.length === 0 ? (
                 <div className="py-3">
                     <p className="text-light fs-6 mb-1">No attempts yet</p>
-                    <p className="text-secondary mb-0">Play the video, you coward.</p>
+                    <p className="text-light opacity-75 mb-0">Play the video, you coward.</p>
                 </div>
             ) : (
                 <div className="d-flex flex-column gap-3">
                     <div className="d-flex flex-column gap-2">
                         <div className="d-flex justify-content-between align-items-center">
-                            <span className="text-secondary small">Attempts</span>
+                            <span className="text-light opacity-75 small">Attempts</span>
                             <Button
                                 size="sm"
                                 className="d-flex align-items-center gap-2 rounded-2 px-2 py-1 attempt-action-btn"
@@ -108,7 +108,7 @@ export default function DanceAttemptsTab() {
                         <div className="pb-3 attempt-divider">
                             <div className="d-flex align-items-center gap-2 mb-2">
                                 <span className="fw-semibold text-light">Last attempt</span>
-                                <span className="text-secondary">•</span>
+                                <span className="text-light opacity-75">•</span>
                                 <span className="text-light opacity-75">{formatDate(lastAttempt.created_at)}</span>
                             </div>
 
@@ -138,8 +138,7 @@ export default function DanceAttemptsTab() {
                                 </>
                             ) : (
                                 <span
-                                    className={`${
-                                        lastAttempt.status === "failed" ? "text-danger" : "text-warning"
+                                    className={`${lastAttempt.status === "failed" ? "attempt-text-negative" : "text-warning"
                                     } text-uppercase small fw-bold`}
                                 >
                                     {lastAttempt.status}
@@ -160,8 +159,7 @@ export default function DanceAttemptsTab() {
                                         tabIndex={isClickable ? 0 : undefined}
                                         onClick={isClickable ? () => handleOpenAttempt(attempt) : undefined}
                                         onKeyDown={isClickable ? (e) => handleRowKeyDown(e, attempt) : undefined}
-                                        className={`d-flex justify-content-between align-items-center py-1 px-2 rounded-2 gap-3 ${
-                                            isClickable ? "attempt-row-clickable" : ""
+                                        className={`d-flex justify-content-between align-items-center py-1 px-2 rounded-2 gap-3 ${isClickable ? "attempt-row-clickable" : ""
                                         }`}
                                     >
                                         <div className="d-flex align-items-center gap-2 text-nowrap">
@@ -170,7 +168,7 @@ export default function DanceAttemptsTab() {
                                             </span>
                                             {attempt.status === "done" && (
                                                 <>
-                                                    <span className="text-secondary">•</span>
+                                                    <span className="text-light opacity-75">•</span>
                                                     <span className="fw-bold text-light">{attempt.score}</span>
                                                 </>
                                             )}
@@ -183,8 +181,7 @@ export default function DanceAttemptsTab() {
                                             </div>
                                         ) : (
                                             <span
-                                                className={`${
-                                                    attempt.status === "failed" ? "text-danger" : "text-warning"
+                                                className={`${attempt.status === "failed" ? "attempt-text-negative" : "text-warning"
                                                 } small text-uppercase`}
                                             >
                                                 {attempt.status}

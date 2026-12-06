@@ -12,7 +12,6 @@ export default function EditorModal() {
     const [draftVideo, setDraftVideo] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState(null);
-    const [pendingAction, setPendingAction] = useState(null); // null | { type: "visibility" } | { type: "discard" } | { type: "delete" }
 
     useEffect(() => {
         if (!currentVideo) {
@@ -22,7 +21,7 @@ export default function EditorModal() {
         if (!draftVideo || draftVideo?.id !== currentVideo.id) {
             setDraftVideo(structuredClone(currentVideo));
         }
-    }, [currentVideo]);
+    }, [draftVideo, currentVideo]);
 
     if (!draftVideo) {
         return null;
@@ -79,7 +78,6 @@ export default function EditorModal() {
             setDraftVideo(structuredClone(currentVideo));
         }
         setErrorMessage(null);
-        setPendingAction(null);
     };
 
     const handleThumbnailEdit = () => {
@@ -96,9 +94,9 @@ export default function EditorModal() {
             contentClassName="editor-modal-content shadow-lg overflow-hidden"
         >
             <Modal.Header className="editor-modal-header d-flex align-items-center justify-content-between px-4 py-3">
-                <h5 className="preview-modal-title mb-0 fw-bold text-truncate pe-3">
+                <h1 className="preview-modal-title mb-0 fw-bold text-truncate pe-3">
                     {currentVideo.title}
-                </h5>
+                </h1>
                 <button
                     type="button"
                     className="preview-close-btn ms-auto flex-shrink-0"
@@ -120,10 +118,11 @@ export default function EditorModal() {
                             >
                                 <div className="d-flex flex-column gap-3">
                                     <Form.Group>
-                                        <Form.Label className="fs-6 fw-semibold text-light">
+                                        <Form.Label htmlFor="video-title" className="fs-6 fw-semibold text-light">
                                             Video Title *
                                         </Form.Label>
                                         <Form.Control
+                                            id="video-title"
                                             type="text"
                                             required
                                             placeholder="Title of your video..."
@@ -139,10 +138,11 @@ export default function EditorModal() {
                                     </Form.Group>
 
                                     <Form.Group>
-                                        <Form.Label className="fs-6 fw-semibold text-light">
+                                        <Form.Label htmlFor="song-name" className="fs-6 fw-semibold text-light">
                                             Song name
                                         </Form.Label>
                                         <Form.Control
+                                            id="song-name"
                                             type="text"
                                             placeholder="Song name..."
                                             value={draftVideo.song_title ?? ""}
@@ -157,10 +157,11 @@ export default function EditorModal() {
                                     </Form.Group>
 
                                     <Form.Group>
-                                        <Form.Label className="fs-6 fw-semibold text-light">
+                                        <Form.Label htmlFor="song-artist" className="fs-6 fw-semibold text-light">
                                             Song artist
                                         </Form.Label>
                                         <Form.Control
+                                            id="song-artist"
                                             type="text"
                                             placeholder="Song artist..."
                                             value={draftVideo.song_author ?? ""}
@@ -175,10 +176,11 @@ export default function EditorModal() {
                                     </Form.Group>
 
                                     <Form.Group>
-                                        <Form.Label className="fs-6 fw-semibold text-light">
+                                        <Form.Label htmlFor="video-description" className="fs-6 fw-semibold text-light">
                                             Video description
                                         </Form.Label>
                                         <Form.Control
+                                            id="video-description"
                                             as="textarea"
                                             rows={3}
                                             placeholder="Describe your video..."
@@ -194,10 +196,11 @@ export default function EditorModal() {
                                     </Form.Group>
 
                                     <Form.Group>
-                                        <Form.Label className="fs-6 fw-semibold text-light">
+                                        <Form.Label htmlFor="difficulty" className="fs-6 fw-semibold text-light">
                                             Declared difficulty
                                         </Form.Label>
                                         <Form.Select
+                                            id="difficulty"
                                             value={draftVideo.difficulty ?? ""}
                                             onChange={(e) =>
                                                 setDraftVideo((prev) => ({
@@ -221,20 +224,6 @@ export default function EditorModal() {
                                             {errorMessage}
                                         </Alert>
                                     )}
-
-                                    <div className="d-flex flex-wrap gap-2 pt-2">
-                                        {hasUnsavedChanges && (
-                                            <Button
-                                                variant="outline-secondary"
-                                                size="sm"
-                                                type="button"
-                                                onClick={() => setPendingAction({type: "discard"})}
-                                                disabled={isSaving}
-                                            >
-                                                Discard Changes
-                                            </Button>
-                                        )}
-                                    </div>
                                 </div>
                             </Form>
                         </Col>
@@ -271,7 +260,19 @@ export default function EditorModal() {
                                 Thumbnail
                             </span>
 
-                            <div className="mt-auto w-100 pt-4 d-flex justify-content-center">
+                            <div className="mt-auto w-100 pt-4 d-flex flex-column justify-content-center gap-2">
+                                <div className="d-flex flex-wrap gap-2 pt-2">
+                                    {hasUnsavedChanges && (
+                                        <Button
+                                            className="editor-secondary-btn w-100"
+                                            type="button"
+                                            onClick={handleDiscard}
+                                            disabled={isSaving}
+                                        >
+                                            Discard Changes
+                                        </Button>
+                                    )}
+                                </div>
                                 <Button
                                     type="submit"
                                     form="editor-video-form"

@@ -1,53 +1,17 @@
 import {Button, Card} from "react-bootstrap";
-import React, {useState} from "react";
+import React from "react";
 import {Clock, Film, Heart, HeartFill, MusicNoteBeamed, Play, PlayFill} from "react-bootstrap-icons";
 import UserAvatar from "../../UserAvatar";
-import {LikeVideo, UnlikeVideo} from "../../../../api/calls";
 import {formatDuration} from "../../../../utils/date_time_format";
 import {useNavigate} from "react-router-dom";
 import './ClassicVideoCard.css';
 import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
+import {useVideoLikes} from "../../../../hooks/useVideoLikes";
 
 export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdated}) {
     const navigate = useNavigate();
-    const [isLiking, setIsLiking] = useState(false);
+    const {isLiking, isLiked, handleLikeClick} = useVideoLikes(video, onVideoUpdated);
     if (!video) return null;
-    const isLiked = Boolean(video.liked_by_me);
-
-    const handleLikeClick = async (e) => {
-        e.stopPropagation();
-        if (isLiking) return;
-
-        setIsLiking(true);
-        try {
-            const nextLiked = !isLiked;
-            const response = nextLiked
-                ? await LikeVideo(video.id)
-                : await UnlikeVideo(video.id);
-
-            const currentCount = typeof video.likes_count === "number" ? video.likes_count : 0;
-            const nextCount =
-                typeof response?.likes_count === "number"
-                    ? response.likes_count
-                    : Math.max(0, currentCount + (nextLiked ? 1 : -1));
-
-            const updatedVideo = {
-                ...video,
-                ...(typeof response === "object" && response !== null ? response : {}),
-                liked_by_me:
-                    typeof response?.liked_by_me === "boolean"
-                        ? response.liked_by_me
-                        : nextLiked,
-                likes_count: nextCount,
-            };
-
-            onVideoUpdated?.(updatedVideo);
-        } catch (err) {
-            console.error("Failed to toggle like:", err);
-        } finally {
-            setIsLiking(false);
-        }
-    };
 
     const handlePlayClick = (e) => {
         e.stopPropagation();
@@ -71,7 +35,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
             ) : (
                 <Heart size={22} className="classic-video-card__heart-icon"/>
             )}
-    </span>
+        </span>
     );
 
     return (
@@ -79,12 +43,12 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
             className="classic-video-card w-100 border-0 overflow-hidden"
             onClick={() => showPreview?.(video)}
         >
-            <div className="classic-video-card__inner d-flex flex-column flex-md-row">
+            <div className="classic-video-card__inner d-flex">
                 <div className="classic-video-card__thumb flex-shrink-0 bg-dark">
                     {video.thumbnail_url ? (
                         <img
                             src={video.thumbnail_url}
-                            alt={video.title}
+                            alt={`${video.title} thumbnail`}
                             className="w-100 h-100 object-fit-cover"
                         />
                     ) : (
@@ -98,9 +62,9 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                     <div className="d-flex flex-column justify-content-between min-w-0 flex-grow-1">
                         <div>
                             <div className="d-flex align-items-center flex-wrap gap-2 mb-1">
-                                <h3 className="classic-video-card__title mb-0 text-truncate">
+                                <h2 className="classic-video-card__title mb-0 text-truncate">
                                     {video.title}
-                                </h3>
+                                </h2>
 
                                 {video.difficulty && (
                                     <span className="classic-video-card__difficulty-badge">
@@ -125,25 +89,26 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                     <>
                                         <span>
                                             video by{" "}
+                                        </span>
+                                        <span className="d-inline-flex align-items-center flex-nowrap gap-2">
                                             <span className="classic-video-card__author-name">
                                                 {video.author_nickname}
                                             </span>
+                                            <UserAvatar
+                                                avatarUrl={video.author_avatar_url}
+                                                size="22px"
+                                            />
                                         </span>
-                                        <UserAvatar
-                                            avatarUrl={video.author_avatar_url}
-                                            size="22px"
-                                        />
-
                                         {video.is_mine && (
                                             <span className="classic-video-card__by-you-chip">
-                                                    by You
-                                                </span>
+                                                by You
+                                            </span>
                                         )}
 
                                         {video.visibility === "private" && (
                                             <span className="classic-video-card__private-badge">
                                                 Private
-                                                </span>
+                                            </span>
                                         )}
                                     </>
                                 ) : (
@@ -151,7 +116,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                         {video.visibility === "private" && (
                                             <span className="classic-video-card__private-badge">
                                                 Private
-                                                </span>
+                                            </span>
                                         )}
                                     </>
                                 )}
@@ -175,13 +140,12 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                     <MusicNoteBeamed size={15} className="flex-shrink-0"/>
                                     <span
                                         className="classic-video-card__meta-text"
-                                        title={`${video.song_title || "Unknown Song"}${video.song_author ? ` by ${video.song_author}` : ""}`}
                                     >
                                         {video.song_title || "Unknown Song"}
                                         {video.song_author ? (
                                             <>
                                                 {" "}
-                                                <span className="text-secondary">by</span>{" "}
+                                                <span>by</span>{" "}
                                                 {video.song_author}
                                             </>
                                         ) : null}

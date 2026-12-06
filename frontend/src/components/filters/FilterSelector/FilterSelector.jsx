@@ -1,6 +1,6 @@
-import React, { useMemo } from "react";
-import { Button, Dropdown, FormCheck } from "react-bootstrap";
-import { Filter } from "react-bootstrap-icons";
+import React, {useMemo} from "react";
+import {Button, Dropdown, FormCheck} from "react-bootstrap";
+import {Filter} from "react-bootstrap-icons";
 import useVideoListParams from "../../../hooks/useVideoListParams";
 import {FILTER_GROUPS} from "../../../config/filters";
 import './FilterSelector.css'
@@ -47,6 +47,7 @@ export default function FilterSelector({filterGroups = FILTER_GROUPS}) {
                 as="button"
                 className="filter-toggle dropdown-toggle"
                 id="multi-filter-dropdown"
+                aria-label={`Filter ${filterGroups.length} filters`}
             >
                 <Filter size={20} />
                 {totalActiveCount > 0 && (

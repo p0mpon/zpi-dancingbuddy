@@ -1,3 +1,30 @@
+.topbar-search-form {
+    width: 100%;
+    max-width: 420px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+@media (max-width: 767.98px) {
+    .topbar-collapse.show,
+    .topbar-collapse.collapsing {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        background-color: var(--purple-2);
+        border-radius: 12px;
+        padding: 1rem;
+        margin-top: 0.75rem;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .topbar-collapse .topbar-search-form {
+        max-width: 100%;
+    }
+}
+
 .gradient-search {
     border-radius: 8px;
     border: 2px solid var(--purple-6);

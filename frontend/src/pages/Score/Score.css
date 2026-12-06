@@ -11,6 +11,14 @@
     overflow: hidden;
 }
 
+@media (max-width: 767px) {
+    .attempt-page-wrapper {
+        min-height: 100dvh;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+}
+
 .overall-score-value.score-tier--low {
     color: var(--score-low-color);
 }
