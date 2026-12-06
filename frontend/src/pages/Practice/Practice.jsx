@@ -41,6 +41,7 @@ export default function Practice() {
     const cameraRecorderRef = useRef(null);
     const feedbackOverlayRef = useRef(null);
     const hasStartedRecordingRef = useRef(false);
+    const submissionTokenRef = useRef(0);
 
     // Sliding window buffer & alignment refs
     const liveFrameBufferRef = useRef([]);
@@ -80,6 +81,16 @@ export default function Practice() {
     useEffect(() => {
         isMirroredRef.current = isMirrored;
     }, [isMirrored]);
+
+    useEffect(() => {
+        return () => {
+            submissionTokenRef.current += 1;
+            if (feedbackTimeoutRef.current) {
+                clearTimeout(feedbackTimeoutRef.current);
+                feedbackTimeoutRef.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (!videoId) return;
@@ -151,6 +162,32 @@ export default function Practice() {
         }
     }, []);
 
+    const resetPracticeSession = useCallback(() => {
+        liveFrameBufferRef.current = [];
+        nextChoreoIndexRef.current = 0;
+        estimatedOffsetRef.current = 0.0;
+        matchedPairsRef.current = [];
+
+        intervalScoreSumRef.current = 0;
+        intervalWeightSumRef.current = 0;
+        feedbackCooldownRef.current = false;
+        if (feedbackTimeoutRef.current) {
+            clearTimeout(feedbackTimeoutRef.current);
+            feedbackTimeoutRef.current = null;
+        }
+        if (feedbackOverlayRef.current) {
+            feedbackOverlayRef.current.innerText = "";
+        }
+
+        debugLossAccumulatorRef.current = {
+            angle: 0,
+            velocity: 0,
+            acceleration: 0,
+            hipHeight: 0,
+            hipRotation: 0,
+        };
+    }, []);
+
     useEffect(() => {
         if (practiceState !== 'countdown') return;
 
@@ -164,7 +201,7 @@ export default function Practice() {
 
         let cancelled = false;
         const beginRecordingOnPlay = () => {
-            if (cancelled || hasStartedRecordingRef.current) return;
+            if (cancelled || hasStartedRecordingRef.current || practiceStateRef.current !== 'countdown') return;
             hasStartedRecordingRef.current = true;
             practiceStateRef.current = 'recording';
             setState('recording');
@@ -174,11 +211,12 @@ export default function Practice() {
         videoEl.addEventListener('playing', beginRecordingOnPlay, { once: true });
         videoEl.currentTime = 0;
         videoEl.play().catch((err) => {
-            if (cancelled) return;
+            if (cancelled || practiceStateRef.current !== 'countdown') return;
             videoEl.removeEventListener('playing', beginRecordingOnPlay);
             console.error("Failed to play reference video:", err);
             setStatusError("Failed to start reference video playback. Please try again.");
             resetReferenceVideo();
+            practiceStateRef.current = 'idle';
             setState('idle');
         });
 
@@ -209,6 +247,7 @@ export default function Practice() {
                     setStatusError("Dance analysis failed on the server. Please try again.");
                     setPendingAttemptId(null);
                     resetReferenceVideo();
+                    practiceStateRef.current = 'idle';
                     setState('idle');
                 }
             } catch (error) {
@@ -229,20 +268,10 @@ export default function Practice() {
         setStatusError(null);
         setPendingAttemptId(null);
         resetReferenceVideo();
+        resetPracticeSession();
         setCountdown(3);
+        practiceStateRef.current = 'positioning';
         setState('positioning');
-        liveFrameBufferRef.current = [];
-        nextChoreoIndexRef.current = 0;
-        estimatedOffsetRef.current = 0.0;
-        matchedPairsRef.current = [];
-
-        intervalScoreSumRef.current = 0;
-        intervalWeightSumRef.current = 0;
-        feedbackCooldownRef.current = false;
-        if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
-        if (feedbackOverlayRef.current) feedbackOverlayRef.current.innerText = "";
-
-        debugLossAccumulatorRef.current = { angle: 0, velocity: 0, acceleration: 0, hipHeight: 0, hipRotation: 0 };
     };
 
     const handleCameraReady = useCallback(() => {
@@ -256,6 +285,7 @@ export default function Practice() {
 
     const handleFrameAnalyzed = useCallback((liveFrameData) => {
         if (practiceStateRef.current === 'positioning' && liveFrameData.isFullyVisible) {
+            practiceStateRef.current = 'countdown';
             setState('countdown');
             return;
         }
@@ -376,13 +406,15 @@ export default function Practice() {
 
     const handleReferenceVideoEnded = () => {
         if (practiceStateRef.current !== 'recording') return;
+        practiceStateRef.current = 'processing';
         setState('processing');
         if (cameraRecorderRef.current) cameraRecorderRef.current.stopRecording();
         if (feedbackOverlayRef.current) feedbackOverlayRef.current.innerText = "";
     };
 
     const handleRecordingSubmission = useCallback(async ({ frames, videoBlob }) => {
-        if (!videoId) return;
+        if (!videoId || practiceStateRef.current !== 'processing') return;
+        const submissionToken = submissionTokenRef.current;
 
         const losses = debugLossAccumulatorRef.current;
         console.log("========== LIVE SCORING DEBUG REPORT ==========");
@@ -396,6 +428,8 @@ export default function Practice() {
 
         try {
             const response = await postDanceAttempt(videoId, frames, videoBlob, isMirroredRef.current);
+            if (submissionToken !== submissionTokenRef.current) return;
+
             const attemptStatus = response?.status?.toLowerCase();
 
             if (attemptStatus === 'done') {
@@ -403,6 +437,7 @@ export default function Practice() {
             } else if (attemptStatus === 'failed') {
                 setStatusError("Dance analysis failed on the server. Please try again.");
                 resetReferenceVideo();
+                practiceStateRef.current = 'idle';
                 setState('idle');
             } else if (response?.id) {
                 setPendingAttemptId(response.id);
@@ -410,17 +445,36 @@ export default function Practice() {
                 throw new Error("Unexpected response when submitting dance attempt.");
             }
         } catch (error) {
+            if (submissionToken !== submissionTokenRef.current) return;
             console.error("Failed to submit practice attempt:", error);
             const detail = error.response?.data?.detail;
             setStatusError(detail || "Failed to submit your practice attempt. Please try again.");
             resetReferenceVideo();
+            practiceStateRef.current = 'idle';
             setState('idle');
         }
     }, [videoId, navigate, resetReferenceVideo]);
 
     const handleExitClick = () => {
+        submissionTokenRef.current += 1;
+        cameraRecorderRef.current?.cancelRecording();
+        resetReferenceVideo();
+        resetPracticeSession();
+        setPendingAttemptId(null);
+        practiceStateRef.current = 'idle';
+        navigate(videoId ? `/#preview-${videoId}` : '/');
     };
+
     const handleRestartClick = () => {
+        submissionTokenRef.current += 1;
+        cameraRecorderRef.current?.cancelRecording();
+        resetReferenceVideo();
+        resetPracticeSession();
+        setStatusError(null);
+        setPendingAttemptId(null);
+        setCountdown(3);
+        practiceStateRef.current = 'idle';
+        setState('idle');
     };
 
     if (!videoId) return <div className="p-5 text-danger">Video not found!</div>;
@@ -560,7 +614,7 @@ export default function Practice() {
                     <Button
                         variant="link"
                         className="practice-cancel-link"
-                        onClick={() => navigate(-1)}
+                        onClick={handleExitClick}
                     >
                         Cancel & go back
                     </Button>

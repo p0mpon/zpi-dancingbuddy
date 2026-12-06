@@ -479,6 +479,7 @@ export default function Score() {
         ? new Date(scoreData.created_at).toLocaleDateString()
         : new Date().toLocaleDateString();
 
+    const refVideoId = extractRefVideoId(scoreData);
     const totalScore = Math.round(scoreData?.score ?? scoreData?.total_score ?? 0);
     const diffFromPrevious = extractDeltaValue(scoreData, 'score_diff_previous');
     // const diffFromBest = extractDeltaValue(scoreData, 'score_diff_best');
@@ -496,7 +497,7 @@ export default function Score() {
     return (
         <div className="text-light p-4 d-flex flex-column attempt-page-wrapper">
             <div className="container-fluid flex-grow-1 d-flex flex-column" style={{maxWidth: '1400px'}}>
-                <div className="d-flex justify-content-between align-items-center mb-3">
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <Button
                         size="sm"
                         className="back-pill-btn border-0 px-3 py-1 fw-medium"
@@ -505,6 +506,15 @@ export default function Score() {
                         ← Back to videos
                     </Button>
                     <span className="text-light opacity-75 small">Attempt on {attemptDate}</span>
+                    {refVideoId && (
+                        <Button
+                            size="sm"
+                            className="try-again-pill-btn border-0 px-3 py-1 fw-medium"
+                            onClick={() => navigate(`/video/${refVideoId}`)}
+                        >
+                            ↻ Try again
+                        </Button>
+                    )}
                 </div>
 
                 <div className="main-glass-card flex-grow-1 d-flex flex-column justify-content-between p-4">
