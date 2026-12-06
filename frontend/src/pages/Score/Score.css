@@ -39,6 +39,18 @@
     background-color: var(--purple-6) !important;
 }
 
+.try-again-pill-btn {
+    background-color: var(--yellow-1) !important;
+    color: var(--white) !important;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    transition: background-color 0.2s ease;
+}
+
+.try-again-pill-btn:hover {
+    background-color: var(--yellow-2) !important;
+}
+
 .main-glass-card {
     background: color-mix(in srgb, var(--black) 90%, transparent);
     backdrop-filter: blur(12px);

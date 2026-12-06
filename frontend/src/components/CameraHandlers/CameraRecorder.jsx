@@ -10,6 +10,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
     const mediaRecorderRef = useRef(null);
     const recordedChunksRef = useRef([]);
     const jsonPayloadRef = useRef(null);
+    const isDiscardingRef = useRef(false);
 
     const onRecordingCompleteRef = useRef(onRecordingComplete);
     const onCameraErrorRef = useRef(onCameraError);
@@ -24,6 +25,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
     const handleAnalyzerError = useCallback((error) => onCameraErrorRef.current?.(error), []);
 
     const checkAndSubmit = useCallback(() => {
+        if (isDiscardingRef.current) return;
         if (jsonPayloadRef.current && recordedChunksRef.current.length > 0) {
             const mimeType = mediaRecorderRef.current?.mimeType || 'video/webm';
             const videoBlob = new Blob(recordedChunksRef.current, { type: mimeType });
@@ -39,11 +41,19 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
     }, []);
 
     const handleAnalyzerComplete = useCallback((payload) => {
+        if (isDiscardingRef.current) return;
         jsonPayloadRef.current = payload;
         checkAndSubmit();
     }, [checkAndSubmit]);
 
-    const { isReady: isAnalyzerReady, startPreview, stopPreview, startRecording: startPoseRecording, stopRecording: stopPoseRecording } = usePoseAnalyzer(
+    const {
+        isReady: isAnalyzerReady,
+        startPreview,
+        stopPreview,
+        startRecording: startPoseRecording,
+        stopRecording: stopPoseRecording,
+        cancelRecording: cancelPoseRecording,
+    } = usePoseAnalyzer(
         videoRef,
         handleAnalyzerComplete,
         handleAnalyzerError,
@@ -55,6 +65,7 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
         startRecording: () => {
             if (!isCameraReady || !isAnalyzerReady) return;
 
+            isDiscardingRef.current = false;
             recordedChunksRef.current = [];
             jsonPayloadRef.current = null;
 
@@ -72,7 +83,19 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
             }
             setIsRecording(false);
         },
-    }), [isAnalyzerReady, isCameraReady, startPoseRecording, stopPoseRecording]);
+        cancelRecording: () => {
+            isDiscardingRef.current = true;
+            cancelPoseRecording();
+            jsonPayloadRef.current = null;
+            recordedChunksRef.current = [];
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+                mediaRecorderRef.current.stop();
+            } else {
+                isDiscardingRef.current = false;
+            }
+            setIsRecording(false);
+        },
+    }), [isAnalyzerReady, isCameraReady, startPoseRecording, stopPoseRecording, cancelPoseRecording]);
 
     useEffect(() => {
         if (isCameraReady && isAnalyzerReady) {
@@ -108,11 +131,18 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
                 const mediaRecorder = new MediaRecorder(stream, options);
 
                 mediaRecorder.ondataavailable = (event) => {
+                    if (isDiscardingRef.current) return;
                     if (event.data && event.data.size > 0) {
                         recordedChunksRef.current.push(event.data);
                     }
                 };
                 mediaRecorder.onstop = () => {
+                    if (isDiscardingRef.current) {
+                        isDiscardingRef.current = false;
+                        recordedChunksRef.current = [];
+                        jsonPayloadRef.current = null;
+                        return;
+                    }
                     checkAndSubmit();
                 };
                 mediaRecorderRef.current = mediaRecorder;
@@ -132,6 +162,10 @@ const CameraRecorder = forwardRef(({ onRecordingComplete, onCameraReady, onCamer
 
         return () => {
             disposed = true;
+            isDiscardingRef.current = true;
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+                mediaRecorderRef.current.stop();
+            }
             cameraStreamRef.current?.getTracks().forEach(track => track.stop());
             cameraStreamRef.current = null;
         };
