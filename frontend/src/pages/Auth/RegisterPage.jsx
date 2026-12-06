@@ -159,7 +159,7 @@ export default function RegisterPage() {
                         </Button>
                     </Form>
 
-                    <div className="text-center text-light-emphasis small">
+                    <div className="text-center text-light opacity-75 small">
                         Already have an account?{' '}
                         <Link to="/login" className="auth-link text-decoration-none fw-semibold">
                             Sign In

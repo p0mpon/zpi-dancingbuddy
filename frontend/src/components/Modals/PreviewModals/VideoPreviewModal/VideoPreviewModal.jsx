@@ -42,9 +42,9 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                     <Modal.Header
                         className="preview-modal-header d-flex align-items-center justify-content-between px-4 pt-3 pb-3">
                         <div className="d-flex align-items-center gap-3 flex-wrap">
-                            <h5 className="preview-modal-title mb-0 fw-bold">
+                            <h1 className="preview-modal-title mb-0 fw-bold">
                                 {currentVideo.title}
-                            </h5>
+                            </h1>
                             {currentVideo.difficulty && (
                                 <span className="preview-difficulty-badge">
                                     {getOptionLabel(DIFFICULTY_OPTIONS, currentVideo.difficulty)}
