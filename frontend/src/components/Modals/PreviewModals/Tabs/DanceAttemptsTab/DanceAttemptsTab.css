@@ -20,3 +20,11 @@
 .attempt-divider {
     border-bottom: 1px solid var(--purple-6);
 }
+
+.attempt-text-positive {
+    color: var(--green-light);
+}
+
+.attempt-text-negative {
+    color: var(--red-light);
+}

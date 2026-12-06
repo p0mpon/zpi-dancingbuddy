@@ -90,7 +90,7 @@ export function LoginPage() {
                         </Button>
                     </Form>
 
-                    <div className="text-center text-light-emphasis small">
+                    <div className="text-center text-light opacity-75 small">
                         Don't have an account?{' '}
                         <Link to="/register" className="auth-link text-decoration-none fw-semibold">
                             Register
