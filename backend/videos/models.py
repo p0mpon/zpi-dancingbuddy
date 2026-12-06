@@ -38,6 +38,7 @@ class AnalysisStatus(models.TextChoices):
     PROCESSING = 'processing', 'Processing'         # a Celery worker is analyzing it
     DONE = 'done', 'Done'                           # json_analysis is filled
     FAILED = 'failed', 'Failed'                     # analysis crashed; can be re-run
+    INVALID = 'invalid', 'Invalid'                  # analysis finished, but validation failed
 
 
 # The three below are used by dance_attempts too (it already imports AnalysisStatus from here).
@@ -48,6 +49,7 @@ class AnalysisError(models.IntegerChoices):
     NORMALIZATION_FAILED = 3, 'Normalization failed'
     NORMALIZATION_TIMEOUT = 4, 'Normalization timed out'
     ANALYSIS_FAILED = 5, 'Analysis failed'
+    HUMAN_NOT_DETECTED = 6, 'Human not detected'
     UNKNOWN = 99, 'Unknown error'
 
 
@@ -159,12 +161,13 @@ class Video(models.Model):
                 condition=models.Q(analysis_error_code__in=AnalysisError.values),
                 name='video_analysis_error_code_valid',
             ),
-            models.CheckConstraint(     # a code only on a failed row (one direction: old failed rows have none)
+            models.CheckConstraint(     # a code only on a failed or invalid row (one direction: old failed rows have none)
                 condition=(
                         models.Q(analysis_error_code__isnull=True)
                         | models.Q(analysis_status=AnalysisStatus.FAILED)
+                        | models.Q(analysis_status=AnalysisStatus.INVALID)
                 ),
-                name='video_analysis_error_code_only_when_failed',
+                name='video_analysis_error_code_only_when_failed_or_invalid',
             ),
             models.CheckConstraint(
                 condition=models.Q(visibility__in=Visibility.values),
