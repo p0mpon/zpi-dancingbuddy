@@ -45,6 +45,7 @@ export const LIVE_THRESHOLDS = {
 
     LIVE_GATE_WINDOW_SEC: 4.0,
     MACRO_STEP_MIN_SEC: 0.25,
+    LIVE_WINDOW_MIN_REFERENCE_TRAVEL_DEG: 8.0,
     MIN_REFERENCE_TRAVEL_PER_JOINT_DEG: 30.0,
     USER_TRAVEL_JITTER_DEADBAND_DEG: 4.0,
     ENERGY_GATE_FULL_RATIO: 0.45,
@@ -52,8 +53,8 @@ export const LIVE_THRESHOLDS = {
     ENERGY_GATE_EXPONENT: 1.7,
 
     MIN_COHERENCE_MACRO_SAMPLES: 6,
-    COHERENCE_GATE_FULL_COSINE: 0.40,
-    COHERENCE_GATE_FLOOR: 0.25,
+    COHERENCE_GATE_FULL_COSINE: 0.45,
+    COHERENCE_GATE_FLOOR: 0.20,
     COHERENCE_GATE_EXPONENT: 1.5,
 
     SCORE_CURVE_PIVOT_X: 0.58,
@@ -240,17 +241,8 @@ function selectMacroPairs(pairs) {
     return macro;
 }
 
-export function computeLiveActivityGate(matchedPairs) {
-    const validPairs = matchedPairs.filter(p => p?.baseFrame);
-    if (validPairs.length < 2) {
-        return 1.0;
-    }
-
-    const latestTime = validPairs[validPairs.length - 1].baseFrame.timestamp_sec;
-    const windowCutoff = latestTime - LIVE_THRESHOLDS.LIVE_GATE_WINDOW_SEC;
-    const recentPairs = validPairs.filter(p => p.baseFrame.timestamp_sec >= windowCutoff);
-    const macroPairs = selectMacroPairs(recentPairs);
-
+function computeActivityGateForPairs(pairs, minRefTravelPerJointDeg) {
+    const macroPairs = selectMacroPairs(pairs);
     if (macroPairs.length < 2) {
         return 1.0;
     }
@@ -297,7 +289,7 @@ export function computeLiveActivityGate(matchedPairs) {
     }
 
     const meanRefTravelPerJoint = refTravel / trackedJoints.size;
-    if (meanRefTravelPerJoint < LIVE_THRESHOLDS.MIN_REFERENCE_TRAVEL_PER_JOINT_DEG) {
+    if (meanRefTravelPerJoint < minRefTravelPerJointDeg) {
         return 1.0;
     }
 
@@ -372,6 +364,30 @@ export function computeLiveActivityGate(matchedPairs) {
         (normalizedCoherence ** LIVE_THRESHOLDS.COHERENCE_GATE_EXPONENT);
 
     return Math.min(energyGate, coherenceGate);
+}
+
+export function computeLiveActivityGate(matchedPairs) {
+    const validPairs = matchedPairs.filter(p => p?.baseFrame);
+    if (validPairs.length < 2) {
+        return 1.0;
+    }
+
+    const latestTime = validPairs[validPairs.length - 1].baseFrame.timestamp_sec;
+    const windowCutoff = latestTime - LIVE_THRESHOLDS.LIVE_GATE_WINDOW_SEC;
+    const recentPairs = validPairs.filter(p => p.baseFrame.timestamp_sec >= windowCutoff);
+
+    // Combine a short rolling gate (with window-scaled travel threshold) and a full-session
+    // cumulative gate (matching the backend's full-track gate) so calm beats never forgive stillness.
+    const recentGate = computeActivityGateForPairs(
+        recentPairs,
+        LIVE_THRESHOLDS.LIVE_WINDOW_MIN_REFERENCE_TRAVEL_DEG
+    );
+    const sessionGate = computeActivityGateForPairs(
+        validPairs,
+        LIVE_THRESHOLDS.MIN_REFERENCE_TRAVEL_PER_JOINT_DEG
+    );
+
+    return Math.min(recentGate, sessionGate);
 }
 
 export function compareLiveFrames(baseFrame, liveFrame) {
@@ -547,5 +563,6 @@ export function compareLiveFrames(baseFrame, liveFrame) {
     return {
         score: finalScore,
         breakdown: losses,
+        isRefActive: engagementWeightSum > 0.0,
     };
 }
