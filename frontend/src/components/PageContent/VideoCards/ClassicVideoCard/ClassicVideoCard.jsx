@@ -15,6 +15,14 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
 
     const handlePlayClick = (e) => {
         e.stopPropagation();
+        if (
+            mode === "user_specific"
+            && ["failed", "invalid"].includes(video.analysis_status)
+        ) {
+            showPreview?.(video);
+            return;
+        }
+
         navigate(`/video/${video.id}`, {
             state: {
                 currentVideo: video,

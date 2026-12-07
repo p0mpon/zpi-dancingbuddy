@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from core.ffmpeg import read_duration_seconds
 from core.files import local_copy
-from .models import MAX_ANALYSIS_RUNS, AnalysisStatus, Video, Visibility, normalized_video_path
+from videos.models import MAX_ANALYSIS_RUNS, AnalysisError, AnalysisStatus, Video, Visibility, normalized_video_path
 
 
 class VideoServiceError(Exception):
@@ -79,6 +79,29 @@ def set_analysis_result(*, video_id, status, json_analysis=None, error_code=None
     return updated == 1
 
 
+
+def mark_video_invalid_and_delete_media(*, video_id: int, error_code: AnalysisError) -> bool:
+    video = Video.objects.only('path_to_resource').filter(pk=video_id).first()
+    if video is None:
+        return False
+
+    media_name = video.path_to_resource.name
+    updated = set_analysis_result(
+        video_id=video_id,
+        status=AnalysisStatus.INVALID,
+        error_code=error_code,
+    )
+    if not updated:
+        return False
+
+    if media_name:
+        video.path_to_resource.storage.delete(media_name)
+        Video.objects.filter(pk=video_id, path_to_resource=media_name).update(
+            path_to_resource='',
+            updated_at=timezone.now(),
+        )
+
+    return True
 
 
 def update_video_file(*, video_id, new_path):

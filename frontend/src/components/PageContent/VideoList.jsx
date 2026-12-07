@@ -9,6 +9,7 @@ import EditorModal from "../Modals/VideoUpdateModals/EditorModal";
 import {VideoProvider} from "../../context/VideoContext";
 import {useHashChange} from "../../hooks/useHashChange";
 import VideoPreviewModal from "../Modals/PreviewModals/VideoPreviewModal/VideoPreviewModal";
+import VideoAnalysisErrorModal from "../Modals/VideoAnalysisErrorModal";
 
 
 export default function VideoList({mode}) {
@@ -23,6 +24,7 @@ export default function VideoList({mode}) {
     const [videos, setVideos] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
     const [selectedVideo, setSelectedVideo] = useState(null);
+    const [errorVideo, setErrorVideo] = useState(null);
     const [nextUrl, setNextUrl] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
     const [editingVideo, setEditingVideo] = useState(null);
@@ -116,6 +118,16 @@ export default function VideoList({mode}) {
     const resetSearch = () => setQuery("");
 
     const showPreview = (video) => {
+        if (
+            mode === "user_specific"
+            && ["failed", "invalid"].includes(video.analysis_status)
+        ) {
+            setSelectedVideo(null);
+            setErrorVideo(video);
+            return;
+        }
+
+        setErrorVideo(null);
         window.location.hash = `preview-${video.id}`;
     };
 
@@ -221,6 +233,11 @@ export default function VideoList({mode}) {
                     />
                 </VideoProvider>
             )}
+
+            <VideoAnalysisErrorModal
+                video={errorVideo}
+                onHide={() => setErrorVideo(null)}
+            />
 
             {editingVideo && (
                 <VideoProvider

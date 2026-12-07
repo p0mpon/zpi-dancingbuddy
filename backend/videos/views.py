@@ -54,7 +54,7 @@ from .filters import (
     only_liked_by,
     validate_params,
 )
-from .models import Video
+from .models import AnalysisStatus, Video
 from .pagination import VideoPagination
 from .serializers import LibraryVideoSerializer, VideoSerializer, VideoUploadSerializer
 from .services import VideoServiceError
@@ -199,6 +199,11 @@ class LibraryViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     serializer_class = LibraryVideoSerializer
     pagination_class = VideoPagination
+    DISPLAYABLE_ANALYSIS_STATUSES = (
+        AnalysisStatus.DONE,
+        AnalysisStatus.PENDING,
+        AnalysisStatus.PROCESSING,
+    )
     # Digits only. Without this, /api/library/liked/ would be read as {id} = 'liked' (D5.2).
     lookup_value_regex = r'\d+'
 
@@ -229,18 +234,25 @@ class LibraryViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                 videos = Video.objects.owned_by(user)
             else:  # scope=all, or not sent
                 videos = Video.objects.visible_to(user)
+            videos = videos.filter(analysis_status__in=self.DISPLAYABLE_ANALYSIS_STATUSES)
             return filter_videos(annotate_for_library(videos, user), params)
 
         if self.action == 'liked':
             # No `scope` here, so the base serializer is enough.
             params = validate_params(VideoFilterParams, self.request.query_params)
             # visible_to: a liked video that its owner unpublished is hidden (the like row stays).
-            videos = annotate_for_library(Video.objects.visible_to(user), user)
+            videos = Video.objects.visible_to(user).filter(
+                analysis_status__in=self.DISPLAYABLE_ANALYSIS_STATUSES,
+            )
+            videos = annotate_for_library(videos, user)
             videos = only_liked_by(videos, user)
             return filter_videos(videos, params, default_ordering=LIKED_ORDERING)
 
         # retrieve: one video. The same annotations as the list, because it is the same DTO.
-        return annotate_for_library(Video.objects.visible_to(user), user)
+        videos = Video.objects.visible_to(user).filter(
+            analysis_status__in=self.DISPLAYABLE_ANALYSIS_STATUSES,
+        )
+        return annotate_for_library(videos, user)
 
     @action(detail=False)
     def liked(self, request):
