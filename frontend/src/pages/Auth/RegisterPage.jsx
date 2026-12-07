@@ -38,20 +38,20 @@ export default function RegisterPage() {
             return 'Nickname must be 3-32 characters long and contain only letters, numbers, dots (.), or underscores (_).';
         }
 
-        if (password.length < 12 || password.length > 32) {
-            return 'Password must be between 12 and 32 characters.';
+        if (password.length < 8 || password.length > 128) {
+            return 'Password must be between 8 and 128 characters.';
         }
 
-        const passwordAllowedChars = /^[a-zA-Z0-9~!@#$^*{}|:?`\-\=\[\];',.\/]+$/;
-        if (!passwordAllowedChars.test(password)) {
-            return 'Password contains forbidden characters.';
+        const passwordFullyNumeric = /^\d+$/;
+        if (passwordFullyNumeric.test(password)) {
+            return 'Password cannot be fully numeric.';
         }
 
         if (!/(?=.*[A-Z])/.test(password)) return 'Password must contain at least one uppercase letter.';
         if (!/(?=.*[a-z])/.test(password)) return 'Password must contain at least one lowercase letter.';
         if (!/(?=.*\d)/.test(password)) return 'Password must contain at least one number.';
         if (!/(?=.*[~!@#$^*{}|:?`\-\=\[\];',.\/])/.test(password)) {
-            return 'Password must contain at least one allowed special character.';
+            return 'Password must contain at least one special character.';
         }
 
         if (password !== confirmPassword) {
