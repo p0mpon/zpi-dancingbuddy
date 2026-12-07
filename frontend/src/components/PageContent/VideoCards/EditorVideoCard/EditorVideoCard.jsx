@@ -11,13 +11,18 @@ export default function EditorVideoCard({mode, video, showPreview, onVideoUpdate
     const [actionError, setActionError] = useState(null);
 
     const isPrivate = video.visibility === "private";
+    const isAnalysisFailed = ["failed", "invalid"].includes(video.analysis_status);
+    const isAnalysisInProgress = ["processing", "pending"].includes(video.analysis_status);
     const modalDetails = getCardModalDetails(pendingAction, video);
 
-    const publishBlockReason = video.analysis_status !== 'done'
-        ? "Wait for the analysis to finish before publishing."
-        : !video.difficulty
-            ? "A public video must have a difficulty."
-            : null;
+    const publishBlockReason = isAnalysisFailed
+        ? "Video processing failed."
+        : isAnalysisInProgress
+            ? "Wait for the analysis to finish before publishing."
+            : !video.difficulty
+                ? "A public video must have a difficulty."
+                : null;
+    const editBlockReason = isAnalysisFailed ? "Video processing failed." : null;
 
     const isPublishDisabled = isSubmitting || (isPrivate && Boolean(publishBlockReason));
 
@@ -128,15 +133,36 @@ export default function EditorVideoCard({mode, video, showPreview, onVideoUpdate
                         publishButton
                     )}
 
-                    <Button
-                        type="button"
-                        variant="link"
-                        onClick={() => onVideoEdit?.(video)}
-                        disabled={isSubmitting}
-                        className="editor-action-btn editor-action-btn--edit"
-                    >
-                        <strong>Edit</strong>
-                    </Button>
+                    {editBlockReason ? (
+                        <OverlayTrigger
+                            placement="top"
+                            overlay={
+                                <Tooltip id={`edit-tooltip-${video.id}`}>
+                                    {editBlockReason}
+                                </Tooltip>
+                            }
+                        >
+                            <Button
+                                type="button"
+                                variant="link"
+                                onClick={() => onVideoEdit?.(video)}
+                                disabled={isSubmitting || Boolean(editBlockReason)}
+                                className="editor-action-btn editor-action-btn--edit"
+                            >
+                                <strong>Edit</strong>
+                            </Button>
+                        </OverlayTrigger>
+                    ) : (
+                        <Button
+                            type="button"
+                            variant="link"
+                            onClick={() => onVideoEdit?.(video)}
+                            disabled={isSubmitting}
+                            className="editor-action-btn editor-action-btn--edit"
+                        >
+                            <strong>Edit</strong>
+                        </Button>
+                    )}
 
                     <Button
                         type="button"
