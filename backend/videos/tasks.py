@@ -21,6 +21,7 @@ from pathlib import Path
 from celery import shared_task
 from django.core.files import File
 
+from video_analysis.validation import VideoValidationError
 from core.files import local_copy
 from core.ffmpeg import (
     FFmpegError,
@@ -137,6 +138,12 @@ def analyse_video(video_id):
             if not video.thumbnail:
                 _make_thumbnail(video, path)
             result = run_analysis(path)
+    except VideoValidationError as e:
+        logger.warning('Video %s not valid: %s', video_id, e)
+        services.mark_video_invalid_and_delete_media(
+            video_id=video_id, error_code=AnalysisError.HUMAN_NOT_DETECTED,
+        )
+        return
     except Exception as e:
         logger.exception('Analysis of video %s failed', video_id)
         logger.exception('Cause: %s', e)

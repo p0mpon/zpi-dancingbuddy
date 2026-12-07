@@ -410,6 +410,18 @@ class LibraryListApiTests(LibraryApiTestCase):
     def test_scope_mine(self):
         self.assertCountEqual(self.listed_titles(scope='mine'), ['My private', 'My public'])
 
+    def test_only_done_pending_and_processing_videos_are_in_library(self):
+        make_video(self.other, 'Their pending', public=True, analysis_status=AnalysisStatus.PENDING)
+        make_video(self.other, 'Their processing', public=True, analysis_status=AnalysisStatus.PROCESSING)
+        their_failed = make_video(self.other, 'Their failed', public=True, analysis_status=AnalysisStatus.FAILED)
+        make_video(self.me, 'My failed', analysis_status=AnalysisStatus.FAILED)
+
+        self.assertCountEqual(
+            self.listed_titles(),
+            ['My private', 'My public', 'Their public', 'Their pending', 'Their processing'],
+        )
+        self.assertEqual(self.client.get(self.detail_url(their_failed)).status_code, status.HTTP_404_NOT_FOUND)
+
     # ==== filters and ordering through HTTP (the details are tested in FilterVideosTests)
 
     def test_bad_params_are_400_with_a_field_error(self):
@@ -748,6 +760,14 @@ class LikedListApiTests(LibraryApiTestCase):
         video = self.get_list('/api/library/liked/').data['results'][0]
         self.assertEqual(set(video), LIBRARY_VIDEO_KEYS)        # `liked_at` is not part of the DTO
         self.assertIs(video['liked_by_me'], True)
+
+    def test_failed_video_is_not_in_liked_library(self):
+        failed = make_video(
+            self.other, 'Failed but liked', public=True, analysis_status=AnalysisStatus.FAILED,
+        )
+        self.like_at(failed, days_ago(1))
+
+        self.assertEqual(self.liked_titles(), [])
 
     def test_unpublished_video_is_hidden_but_the_like_is_kept(self):
         self.like_at(self.others_public, days_ago(1))
