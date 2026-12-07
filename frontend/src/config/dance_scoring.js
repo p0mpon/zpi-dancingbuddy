@@ -1,7 +1,7 @@
 export const SCORES_TABLE = {
     bad: 0.0,
-    good: 0.5,
-    great: 0.7,
+    good: 0.4,
+    great: 0.65,
     perfect: 0.85
 }
 
