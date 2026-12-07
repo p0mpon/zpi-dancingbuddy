@@ -27,6 +27,7 @@ const LIVE_OFFSET_MIN_SEC = -0.30;
 const LIVE_OFFSET_MAX_SEC = 0.40;
 const LIVE_OFFSET_EMA_ALPHA = 0.2;
 const LIVE_OFFSET_MIN_CONFIDENCE = 0.45;
+const LIVE_MATCHED_PAIRS_RETENTION_SEC = 5.0;
 
 function SegmentedRingLoader({label}) {
     return (
@@ -55,7 +56,6 @@ export default function Practice() {
     const matchedPairsRef = useRef([]);
     const lastMatchedTimestampRef = useRef(-Infinity);
     const lastAlignedDelayRef = useRef(null);
-    const hasChoreoStartedRef = useRef(false);
 
     // Accumulators for averaging scores & UI throttling
     const intervalScoreSumRef = useRef(0);
@@ -188,7 +188,6 @@ export default function Practice() {
         matchedPairsRef.current = [];
         lastMatchedTimestampRef.current = -Infinity;
         lastAlignedDelayRef.current = null;
-        hasChoreoStartedRef.current = false;
 
         intervalScoreSumRef.current = 0;
         intervalWeightSumRef.current = 0;
@@ -313,11 +312,8 @@ export default function Practice() {
         }
 
         if (practiceStateRef.current === 'recording') {
-            if (Number.isFinite(liveFrameData?.timestamp)) {
-                liveFrameBufferRef.current.push(liveFrameData);
-            }
-            const currentTime = referenceVideoRef.current?.currentTime
-                || (Number.isFinite(liveFrameData?.timestamp) ? liveFrameData.timestamp : 0);
+            liveFrameBufferRef.current.push(liveFrameData);
+            const currentTime = referenceVideoRef.current?.currentTime || liveFrameData.timestamp;
 
             while (
                 liveFrameBufferRef.current.length > 0 &&
@@ -353,7 +349,6 @@ export default function Practice() {
                     let bestFrame = null;
                     let bestDelay = 0;
                     let bestAlignedDelay = 0;
-                    let bestIsRefActive = false;
 
                     for (const userFrame of candidateFrames) {
                         const result = compareLiveFrames(choreoFrame, userFrame);
@@ -376,23 +371,24 @@ export default function Practice() {
                             bestFrame = userFrame;
                             bestDelay = delay;
                             bestAlignedDelay = alignedDelay;
-                            bestIsRefActive = result.isRefActive;
                         }
                     }
-
-                    const frameWeight = choreoFrame.frame_weight > 0 ? choreoFrame.frame_weight : 1.0;
 
                     if (bestFrame) {
                         lastMatchedTimestampRef.current = bestFrame.timestamp;
                         lastAlignedDelayRef.current = bestAlignedDelay;
-                        if (bestIsRefActive) {
-                            hasChoreoStartedRef.current = true;
-                        }
 
                         matchedPairsRef.current.push({
                             baseFrame: choreoFrame,
                             userFrame: bestFrame,
                         });
+                        const minRetainedTime = choreoFrame.timestamp_sec - LIVE_MATCHED_PAIRS_RETENTION_SEC;
+                        while (
+                            matchedPairsRef.current.length > 0 &&
+                            matchedPairsRef.current[0].baseFrame.timestamp_sec < minRetainedTime
+                        ) {
+                            matchedPairsRef.current.shift();
+                        }
 
                         if (bestWeightedScore >= LIVE_OFFSET_MIN_CONFIDENCE) {
                             const clampedDelay = Math.max(
@@ -404,6 +400,7 @@ export default function Practice() {
                                 LIVE_OFFSET_EMA_ALPHA * clampedDelay;
                         }
 
+                        const frameWeight = choreoFrame.frame_weight > 0 ? choreoFrame.frame_weight : 1.0;
                         intervalScoreSumRef.current += bestWeightedScore * frameWeight;
                         intervalWeightSumRef.current += frameWeight;
 
@@ -414,51 +411,41 @@ export default function Practice() {
                             debugLossAccumulatorRef.current.hipHeight += bestBreakdown.hipHeight;
                             debugLossAccumulatorRef.current.hipRotation += bestBreakdown.hipRotation;
                         }
-                    } else {
-                        matchedPairsRef.current.push({
-                            baseFrame: choreoFrame,
-                            userFrame: null,
-                        });
-                        intervalWeightSumRef.current += frameWeight;
-                    }
 
-                    if (choreoFrame.audio_context.is_beat || choreoFrame.audio_context.is_onset) {
-                        if (
-                            hasChoreoStartedRef.current &&
-                            !feedbackCooldownRef.current &&
-                            intervalWeightSumRef.current > 0
-                        ) {
-                            const rawAverage = intervalScoreSumRef.current / intervalWeightSumRef.current;
-                            const activityGate = computeLiveActivityGate(matchedPairsRef.current);
-                            const averageScore = applyScoreCurve(rawAverage * activityGate);
+                        if (choreoFrame.audio_context.is_beat || choreoFrame.audio_context.is_onset) {
+                            if (!feedbackCooldownRef.current && intervalWeightSumRef.current > 0) {
+                                const rawAverage = intervalScoreSumRef.current / intervalWeightSumRef.current;
+                                const activityGate = computeLiveActivityGate(matchedPairsRef.current);
+                                const averageScore = applyScoreCurve(rawAverage * activityGate);
 
-                            let newFeedback = "";
+                                let newFeedback = "";
 
-                            if (averageScore >= SCORES_TABLE.perfect) newFeedback = "Perfect!";
-                            else if (averageScore >= SCORES_TABLE.great) newFeedback = "Great!";
-                            else if (averageScore >= SCORES_TABLE.good) newFeedback = "Good";
-                            else newFeedback = "Miss";
+                                if (averageScore >= SCORES_TABLE.perfect) newFeedback = "Perfect!";
+                                else if (averageScore >= SCORES_TABLE.great) newFeedback = "Great!";
+                                else if (averageScore >= SCORES_TABLE.good) newFeedback = "Good";
+                                else newFeedback = "Miss";
 
-                            if (newFeedback !== "" && feedbackOverlayRef.current) {
-                                feedbackOverlayRef.current.innerText = newFeedback;
+                                if (newFeedback !== "" && feedbackOverlayRef.current) {
+                                    feedbackOverlayRef.current.innerText = newFeedback;
 
-                                feedbackOverlayRef.current.classList.remove('bounce-animation');
-                                void feedbackOverlayRef.current.offsetWidth;
-                                feedbackOverlayRef.current.className = `display-4 fw-bold text-white text-uppercase text-shadow bounce-animation`;
+                                    feedbackOverlayRef.current.classList.remove('bounce-animation');
+                                    void feedbackOverlayRef.current.offsetWidth;
+                                    feedbackOverlayRef.current.className = `display-4 fw-bold text-white text-uppercase text-shadow bounce-animation`;
 
-                                feedbackCooldownRef.current = true;
+                                    feedbackCooldownRef.current = true;
 
-                                feedbackTimeoutRef.current = setTimeout(() => {
-                                    if (feedbackOverlayRef.current) {
-                                        feedbackOverlayRef.current.innerText = "";
-                                    }
-                                    feedbackCooldownRef.current = false;
-                                }, FEEDBACK_COOLDOWN_MS);
+                                    feedbackTimeoutRef.current = setTimeout(() => {
+                                        if (feedbackOverlayRef.current) {
+                                            feedbackOverlayRef.current.innerText = "";
+                                        }
+                                        feedbackCooldownRef.current = false;
+                                    }, FEEDBACK_COOLDOWN_MS);
+                                }
                             }
-                        }
 
-                        intervalScoreSumRef.current = 0;
-                        intervalWeightSumRef.current = 0;
+                            intervalScoreSumRef.current = 0;
+                            intervalWeightSumRef.current = 0;
+                        }
                     }
 
                     nextChoreoIndexRef.current++;
