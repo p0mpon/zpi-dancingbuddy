@@ -4,10 +4,10 @@ import {useLocation, useNavigate, useParams} from "react-router-dom";
 import CameraRecorder from '../../components/CameraHandlers/CameraRecorder';
 import {
     getDanceAttemptStatus,
-    getFullLibraryVideo,
-    getMyFullVideo,
+    getLibraryVideoDetails,
     getMyVideoDetails,
     getVideoAnalysis,
+    getVideoStream,
     postDanceAttempt,
 } from "../../api/calls";
 import {
@@ -77,6 +77,8 @@ export default function Practice() {
     const isMirroredRef = useRef(isMirrored);
 
     const [referenceAnalysis, setReferenceAnalysis] = useState(null);
+    const [isVideoAnalyzing, setIsVideoAnalyzing] = useState(false);
+    const [videoFileUrl, setVideoFileUrl] = useState(null);
     const [pendingAttemptId, setPendingAttemptId] = useState(null);
 
     const [currentVideo, setCurrentVideo] = useState(location.state?.currentVideo || null);
@@ -107,10 +109,16 @@ export default function Practice() {
         let timeoutId;
         let createdBlobUrl = null;
 
+        setVideoFileUrl(null);
+        setReferenceAnalysis(null);
+        setIsVideoAnalyzing(false);
+        setStatusError(null);
+
         const evaluateStatus = async (status) => {
             const currentStatus = status?.toLowerCase();
 
             if (currentStatus === 'done') {
+                if (isSubscribed) setIsVideoAnalyzing(false);
                 try {
                     const data = await getVideoAnalysis(videoId);
                     if (isSubscribed) setReferenceAnalysis(data);
@@ -119,9 +127,13 @@ export default function Practice() {
                     if (isSubscribed) setStatusError("Failed to download analysis data.");
                 }
             } else if (currentStatus === 'processing' || currentStatus === 'pending') {
+                if (isSubscribed) setIsVideoAnalyzing(true);
                 timeoutId = setTimeout(pollStatus, 3000);
-            } else if (currentStatus === 'failed') {
-                if (isSubscribed) setStatusError("Video analysis failed on the server. Cannot practice this video.");
+            } else if (currentStatus === 'failed' || currentStatus === 'invalid') {
+                if (isSubscribed) {
+                    setIsVideoAnalyzing(false);
+                    setStatusError("Video analysis failed on the server. Cannot practice this video.");
+                }
             }
         };
 
@@ -133,38 +145,57 @@ export default function Practice() {
                 await evaluateStatus(videoDetails.analysis_status);
             } catch (err) {
                 console.error("Failed to fetch video details", err);
-                if (isSubscribed) setStatusError("Failed to check video status.");
+                if (isSubscribed) {
+                    setIsVideoAnalyzing(false);
+                    setStatusError("Failed to check video status.");
+                }
             }
         };
 
-        const loadVideoAndCheckStatus = async () => {
+        const loadDetailsAndAnalysis = async () => {
             try {
-                const fullVideo = isInitiallyPrivate
-                    ? await getMyFullVideo(videoId)
-                    : await getFullLibraryVideo(videoId);
-                if (!isSubscribed) {
-                    if (fullVideo?.file?.startsWith('blob:')) URL.revokeObjectURL(fullVideo.file);
-                    return;
-                }
+                const videoDetails = isInitiallyPrivate
+                    ? await getMyVideoDetails(videoId)
+                    : await getLibraryVideoDetails(videoId);
+                if (!isSubscribed) return;
 
-                createdBlobUrl = fullVideo?.file?.startsWith('blob:') ? fullVideo.file : null;
-                setCurrentVideo(fullVideo);
+                setCurrentVideo(videoDetails);
 
-                const visibility = fullVideo.visibility?.toLowerCase();
+                const visibility = videoDetails.visibility?.toLowerCase();
                 if (visibility === 'public') {
                     await evaluateStatus('done');
-                } else if (fullVideo.analysis_status !== undefined) {
-                    await evaluateStatus(fullVideo.analysis_status);
+                } else if (videoDetails.analysis_status !== undefined) {
+                    await evaluateStatus(videoDetails.analysis_status);
                 } else {
                     await pollStatus();
                 }
             } catch (err) {
-                console.error("Failed to load full video", err);
+                console.error("Failed to load video details", err);
+                if (isSubscribed) {
+                    setIsVideoAnalyzing(false);
+                    setStatusError("Failed to load video details.");
+                }
+            }
+        };
+
+        const loadVideoStream = async () => {
+            try {
+                const blobUrl = await getVideoStream(videoId);
+                if (!isSubscribed) {
+                    if (blobUrl?.startsWith('blob:')) URL.revokeObjectURL(blobUrl);
+                    return;
+                }
+
+                createdBlobUrl = blobUrl?.startsWith('blob:') ? blobUrl : null;
+                setVideoFileUrl(blobUrl);
+            } catch (err) {
+                console.error("Failed to load video stream", err);
                 if (isSubscribed) setStatusError("Failed to load video file.");
             }
         };
 
-        loadVideoAndCheckStatus();
+        loadDetailsAndAnalysis();
+        loadVideoStream();
 
         return () => {
             isSubscribed = false;
@@ -537,11 +568,20 @@ export default function Practice() {
         );
     }
 
+    const isReadyToPractice =
+        isCameraReady && Boolean(videoFileUrl) && Boolean(referenceAnalysis) && !statusError;
+
+    const loadingButtonLabel = !isCameraReady
+        ? 'Initializing Camera...'
+        : isVideoAnalyzing
+            ? 'Analyzing video on server...'
+            : 'Loading video...';
+
     return (
         <div className="practice-page-wrapper rounded-bottom-4">
             <video
                 ref={referenceVideoRef}
-                src={currentVideo.file}
+                src={videoFileUrl || undefined}
                 poster={currentVideo.thumbnail || currentVideo.thumbnail_url}
                 preload="auto"
                 className="w-100 h-100 object-fit-contain"
@@ -646,16 +686,18 @@ export default function Practice() {
                     <Button
                         className="practice-start-btn shadow-sm"
                         onClick={handleStartPractice}
-                        disabled={!isCameraReady || !referenceAnalysis}
+                        disabled={!isReadyToPractice}
                     >
                         {cameraError ? (
                             <span className="text-danger fs-6">Camera unavailable. Check permissions.</span>
-                        ) : isCameraReady && referenceAnalysis ? (
+                        ) : statusError ? (
+                            <span className="text-danger fs-6">Video unavailable</span>
+                        ) : isReadyToPractice ? (
                             'Start practice'
                         ) : (
                             <span className="fs-6 d-inline-flex align-items-center">
                                 <Spinner size="sm" className="me-2"/>
-                                {isCameraReady ? 'Analyzing video on server...' : 'Initializing Camera...'}
+                                {loadingButtonLabel}
                             </span>
                         )}
                     </Button>

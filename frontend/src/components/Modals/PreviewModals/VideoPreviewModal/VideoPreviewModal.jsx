@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {Button, Col, Modal, Row, Tab, Tabs} from 'react-bootstrap';
+import React, {useEffect, useRef, useState} from 'react';
+import {Button, Col, Modal, Row, Spinner, Tab, Tabs} from 'react-bootstrap';
 import {Heart, HeartFill, PlayFill, XLg} from 'react-bootstrap-icons';
 import {useVideo} from "../../../../context/VideoContext";
 import {formatDate} from "../../../../utils/date_time_format";
@@ -8,6 +8,7 @@ import {DIFFICULTY_OPTIONS, getOptionLabel} from "../../../../config/filters";
 import {useAuth} from "../../../../context/AuthContext";
 import {useVideoLikes} from "../../../../hooks/useVideoLikes";
 import {useNavigate} from "react-router-dom";
+import {getVideoStreamUrl} from "../../../../api/calls";
 
 export default function VideoPreviewModal({switchToVideoView, tabs}) {
     const {user} = useAuth();
@@ -17,12 +18,37 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
     const {isLiked, isLiking, handleLikeClick} = useVideoLikes(currentVideo, updateVideoState);
 
     const [isVertical, setIsVertical] = useState(false);
+    const [isStreamReady, setIsStreamReady] = useState(false);
+    const [streamError, setStreamError] = useState(false);
+    const videoRef = useRef(null);
+
+    const streamUrl = currentVideo?.id ? getVideoStreamUrl(currentVideo.id) : null;
+
+    useEffect(() => {
+        setIsVertical(false);
+        setIsStreamReady(false);
+        setStreamError(false);
+
+        if (videoRef.current && videoRef.current.readyState >= 2) {
+            setIsStreamReady(true);
+        }
+    }, [streamUrl]);
 
     const handleLoadedMetadata = (e) => {
         const {videoWidth, videoHeight} = e.currentTarget;
         if (videoWidth && videoHeight) {
             setIsVertical(videoHeight > videoWidth);
         }
+    };
+
+    const handleStreamReady = () => {
+        setIsStreamReady(true);
+        setStreamError(false);
+    };
+
+    const handleStreamError = () => {
+        setIsStreamReady(false);
+        setStreamError(true);
     };
 
     const bestScore = attempts.length > 0
@@ -91,17 +117,44 @@ export default function VideoPreviewModal({switchToVideoView, tabs}) {
                                     className={`ratio ${isVertical ? "ratio-9x16" : "ratio-16x9"
                                     } preview-video-box rounded-3 overflow-hidden mb-3 flex-shrink-0 bg-dark`}
                                 >
-                                    <video
-                                        key={currentVideo.file}
-                                        src={currentVideo.file}
-                                        controls
-                                        autoPlay
-                                        muted
-                                        poster={currentVideo.thumbnail_url}
-                                        onLoadedMetadata={handleLoadedMetadata}
-                                        className={`w-100 h-100 ${isVertical ? "object-fit-contain" : "object-fit-cover"
-                                        }`}
-                                    />
+                                    {streamUrl && !streamError && (
+                                        <video
+                                            key={streamUrl}
+                                            ref={videoRef}
+                                            src={streamUrl}
+                                            controls
+                                            autoPlay
+                                            muted
+                                            playsInline
+                                            poster={currentVideo.thumbnail_url}
+                                            onLoadedMetadata={handleLoadedMetadata}
+                                            onLoadedData={handleStreamReady}
+                                            onCanPlay={handleStreamReady}
+                                            onPlaying={handleStreamReady}
+                                            onError={handleStreamError}
+                                            className={`w-100 h-100 preview-video-element ${
+                                                isVertical ? "object-fit-contain" : "object-fit-cover"
+                                            } ${isStreamReady ? "is-ready" : ""}`}
+                                        />
+                                    )}
+                                    {!isStreamReady && !streamError && (
+                                        <div
+                                            className="preview-video-loader d-flex flex-column align-items-center justify-content-center gap-2"
+                                            aria-live="polite"
+                                        >
+                                            <Spinner
+                                                animation="border"
+                                                role="status"
+                                                className="preview-video-spinner"
+                                            />
+                                            <span className="preview-video-loader-text">Loading preview...</span>
+                                        </div>
+                                    )}
+                                    {streamError && (
+                                        <div className="preview-video-loader d-flex flex-column align-items-center justify-content-center text-center px-3">
+                                            <span className="preview-video-loader-text">Preview unavailable</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="d-flex align-items-start justify-content-between mb-3">
