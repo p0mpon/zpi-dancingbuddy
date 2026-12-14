@@ -44,10 +44,13 @@ class VideoFilterParams(serializers.Serializer):
 
     All optional. `required=False` = the param may be missing; `allow_blank=True` = `?difficulty=`
     (empty) is accepted too. Both mean "no filter". ChoiceField rejects any other value with a 400.
+
+    MultipleChoiceField takes the param repeated (`?difficulty=beginner&difficulty=advanced`) and
+    gives a list; a missing param gives [] and `?difficulty=` gives [''] (filter_videos drops the '').
     """
 
     search = serializers.CharField(required=False, allow_blank=True)
-    difficulty = serializers.MultipleChoiceField(choices=Difficulty.choices, required=False)
+    difficulty = serializers.MultipleChoiceField(choices=Difficulty.choices, required=False, allow_blank=True)
     author = serializers.CharField(required=False, allow_blank=True)
     ordering = serializers.ChoiceField(choices=list(ORDERINGS), required=False, allow_blank=True)
 
@@ -77,6 +80,15 @@ def validate_params(serializer_class, query_params):
 
 # ---------------------------------------------------------------- filtering
 
+def _chosen_values(params, name):
+    """The non-empty values of a MultipleChoiceField param.
+
+    `?visibility=` gives [''], which means "no filter"; without dropping the '' the query would be
+    `visibility IN ('')` and match nothing.
+    """
+    return [value for value in params.get(name) or [] if value]
+
+
 def filter_videos(queryset, params, *, default_ordering=ORDERINGS['newest']):
     """Apply validated params (from one of the serializers above) to a Video queryset.
 
@@ -94,7 +106,7 @@ def filter_videos(queryset, params, *, default_ordering=ORDERINGS['newest']):
             | Q(owner__nickname__icontains=search)
         )
 
-    difficulties = params.get('difficulty')
+    difficulties = _chosen_values(params, 'difficulty')
     if difficulties:
         queryset = queryset.filter(difficulty__in=difficulties)
 
@@ -104,14 +116,14 @@ def filter_videos(queryset, params, *, default_ordering=ORDERINGS['newest']):
         queryset = queryset.filter(owner__nickname__iexact=params['author'])
 
     # Only MyVideosFilterParams has these two; for the other serializers .get() returns None.
-    statuses = params.get('analysis_status')
+    statuses = _chosen_values(params, 'analysis_status')
     if statuses:
         queryset = queryset.filter(analysis_status__in=statuses)
 
-    visibilities = params.get('visibility')
+    visibilities = _chosen_values(params, 'visibility')
     if visibilities:
         queryset = queryset.filter(visibility__in=visibilities)
-        
+
     ordering = params.get('ordering')
     order_by = ORDERINGS[ordering] if ordering else default_ordering
     return queryset.order_by(*order_by)
