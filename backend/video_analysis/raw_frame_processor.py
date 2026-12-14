@@ -213,6 +213,12 @@ def process_raw_frames(
         [frame.vis_landmarks for frame in parsed_frames], dtype=float
     )
 
+    # @TODO: known bug: Savitzky-Golay assumes evenly spaced samples, but webcam timestamps are not.
+    #  When frames are dropped, the per-frame joint speed swings about +-30 % around the real one
+    #  (-54 / -79 deg/s for a steady -60 deg/s; the average is right), which contradicts the
+    #  "variable FPS doesn't distort velocities" goal below. Resample to an even time grid before
+    #  smoothing, or smooth against the timestamps. Pinned by an xfail test in
+    #  tests/video_analysis/test_raw_frame_processor.py: remove the mark once fixed (DAN-171).
     smoothed_world_coords = smooth_coordinates(
         world_coords,
         window_length=window_length,

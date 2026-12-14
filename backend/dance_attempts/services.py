@@ -202,6 +202,9 @@ def reanalyze_attempt(*, attempt: DanceAttempt) -> DanceAttempt:
     """
     Resets any attempt to PENDING and queues it for analysis again.
     """
+    # @TODO: product decision needed: since DAN-223 there is no limit here: any attempt, in any status,
+    #  can be re-run any number of times (each run is a full scoring task on the grading queue).
+    #  If that was not meant for production, bring back the status check / run limit (DAN-171).
     with transaction.atomic():
         attempt.status = AnalysisStatus.PENDING
         attempt.score = None

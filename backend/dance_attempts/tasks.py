@@ -71,6 +71,7 @@ def _run_score_analysis_with_offset(
     return [frame.model_dump() for frame in scored_frames], score, applied_offset
 
 
+# @TODO: dead code: nothing calls this since DAN-223 (_run_score_analysis_with_offset replaced it). Remove (DAN-171).
 def run_score_analysis(
     reference_video_data: list[dict],
     mediapipe_data: list[dict],
