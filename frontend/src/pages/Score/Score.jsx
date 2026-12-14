@@ -1,15 +1,21 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
 import {Button, Spinner} from 'react-bootstrap';
-import {getDanceAttemptStreamUrl, getPastDanceAttempt, getVideoStreamUrl} from '../../api/calls';
+import {
+    getDanceAttemptStatus,
+    getDanceAttemptStreamUrl,
+    getPastDanceAttempt,
+    getVideoStreamUrl,
+} from '../../api/calls';
 import './Score.css';
 import {getEndScore} from "../../config/dance_scoring";
 
 const ANALYSIS_POLL_INTERVAL_MS = 1500;
-const NORMALIZATION_POLL_INTERVAL_MS = 500;
-const MAX_NORMALIZATION_POLLS = 30;
+const NORMALIZATION_POLL_INTERVAL_MS = 1000;
+const MAX_NORMALIZATION_POLLS = 40;
 const STALE_UNNORMALIZED_MS = 2 * 60 * 1000;
-const MAX_VIDEO_RETRIES = 2;
+const MAX_VIDEO_RETRIES = 10;
+const VIDEO_RETRY_INTERVAL_MS = 2000;
 const TIMING_TOLERANCE_SEC = 0.15;
 
 const sleep = (ms, signal) =>
@@ -28,36 +34,6 @@ const sleep = (ms, signal) =>
         };
         signal?.addEventListener('abort', onAbort, {once: true});
     });
-
-const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
-    if (outerSignal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-    }
-
-    const controller = new AbortController();
-    const onOuterAbort = () => controller.abort();
-    outerSignal?.addEventListener('abort', onOuterAbort, {once: true});
-
-    try {
-        const response = await fetch(streamUrl, {
-            credentials: 'include',
-            cache: 'no-store',
-            headers: { Range: 'bytes=0-0' },
-            signal: controller.signal,
-        });
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        const status = response.status;
-        const ok = response.ok;
-        controller.abort();
-        return {
-            ok,
-            status,
-            isMp4: contentType.includes('video/mp4'),
-        };
-    } finally {
-        outerSignal?.removeEventListener('abort', onOuterAbort);
-    }
-};
 
 const isStaleUnnormalizedAttempt = (attempt) => {
     if (attempt?.is_normalized !== false || !attempt?.created_at) return false;
@@ -175,7 +151,11 @@ export default function Score() {
 
     const [isLoading, setIsLoading] = useState(true);
     const [isNormalizingVideo, setIsNormalizingVideo] = useState(false);
+    const [isRetryingUserVideo, setIsRetryingUserVideo] = useState(false);
+    const [userRetryPending, setUserRetryPending] = useState(false);
     const [userVideoError, setUserVideoError] = useState(false);
+    const [isRetryingInstructorVideo, setIsRetryingInstructorVideo] = useState(false);
+    const [instructorRetryPending, setInstructorRetryPending] = useState(false);
     const [instructorVideoError, setInstructorVideoError] = useState(false);
     const [error, setError] = useState(null);
     const [currentTime, setCurrentTime] = useState(0);
@@ -183,8 +163,11 @@ export default function Score() {
 
     const userVideoRef = useRef(null);
     const instructorVideoRef = useRef(null);
+    const refVideoIdRef = useRef(null);
     const userRetryCountRef = useRef(0);
-    const retryTimeoutRef = useRef(null);
+    const userRetryTimeoutRef = useRef(null);
+    const instructorRetryCountRef = useRef(0);
+    const instructorRetryTimeoutRef = useRef(null);
 
     useEffect(() => {
         if (!attemptId) {
@@ -196,64 +179,62 @@ export default function Score() {
         const abortController = new AbortController();
         let isMounted = true;
 
+        if (userRetryTimeoutRef.current) clearTimeout(userRetryTimeoutRef.current);
+        if (instructorRetryTimeoutRef.current) clearTimeout(instructorRetryTimeoutRef.current);
+
         setIsLoading(true);
         setError(null);
         setUserVideoUrl(null);
         setInstructorVideoUrl(null);
         setIsNormalizingVideo(false);
+        setIsRetryingUserVideo(false);
+        setUserRetryPending(false);
         setUserVideoError(false);
+        setIsRetryingInstructorVideo(false);
+        setInstructorRetryPending(false);
         setInstructorVideoError(false);
         setIsPlaying(false);
         setCurrentTime(0);
+        refVideoIdRef.current = null;
         userRetryCountRef.current = 0;
+        instructorRetryCountRef.current = 0;
 
         const waitForNormalizedStream = async (streamUrl) => {
             try {
-                for (let attempt = 0; attempt <= MAX_NORMALIZATION_POLLS; attempt++) {
+                for (let poll = 0; poll < MAX_NORMALIZATION_POLLS; poll++) {
                     if (!isMounted || abortController.signal.aborted) return;
 
-                    const check = await checkAttemptStreamReady(streamUrl, abortController.signal);
-                    if (!isMounted || abortController.signal.aborted) return;
+                    try {
+                        const statusData = await getDanceAttemptStatus(attemptId);
+                        if (!isMounted || abortController.signal.aborted) return;
 
-                    if (check.status === 404) {
-                        setUserVideoUrl(null);
-                        setIsNormalizingVideo(false);
-                        return;
+                        if (statusData?.is_normalized === true) {
+                            setUserVideoUrl(`${streamUrl}?t=${Date.now()}`);
+                            setIsNormalizingVideo(false);
+                            return;
+                        }
+                    } catch (pollErr) {
+                        if (pollErr?.name === 'AbortError' || !isMounted || abortController.signal.aborted) {
+                            return;
+                        }
+                        console.warn('Status poll failed while waiting for video normalization:', pollErr);
                     }
 
-                    if (!check.ok) {
-                        // Fall back to direct URL if header probe got an unexpected HTTP error
-                        setUserVideoUrl(streamUrl);
-                        setIsNormalizingVideo(false);
-                        return;
-                    }
-
-                    if (check.isMp4) {
-                        setUserVideoUrl(attempt > 0 ? `${streamUrl}?t=${Date.now()}` : streamUrl);
-                        setIsNormalizingVideo(false);
-                        return;
-                    }
-
-                    // Backend is still normalizing raw recording into MP4
-                    if (attempt === 0) {
-                        setIsNormalizingVideo(true);
-                    }
-
-                    if (attempt < MAX_NORMALIZATION_POLLS) {
+                    if (poll < MAX_NORMALIZATION_POLLS - 1) {
                         await sleep(NORMALIZATION_POLL_INTERVAL_MS, abortController.signal);
                     }
                 }
 
                 // Fallback if normalization timed out or failed on the backend
-                if (isMounted) {
-                    setUserVideoUrl(streamUrl);
+                if (isMounted && !abortController.signal.aborted) {
+                    setUserVideoUrl(`${streamUrl}?t=${Date.now()}`);
                     setIsNormalizingVideo(false);
                 }
             } catch (err) {
                 if (err?.name === 'AbortError' || !isMounted) return;
-                console.warn('Could not probe attempt stream readiness, falling back to direct stream:', err);
+                console.warn('Could not poll attempt normalization status, falling back to direct stream:', err);
                 if (isMounted) {
-                    setUserVideoUrl(streamUrl);
+                    setUserVideoUrl(`${streamUrl}?t=${Date.now()}`);
                     setIsNormalizingVideo(false);
                 }
             }
@@ -286,6 +267,7 @@ export default function Score() {
                 }
 
                 const refVideoId = extractRefVideoId(fetchedAttempt);
+                refVideoIdRef.current = refVideoId;
                 const streamUrl = fetchedAttempt.recording_url
                     ? getDanceAttemptStreamUrl(attemptId)
                     : null;
@@ -298,7 +280,9 @@ export default function Score() {
                 if (canStreamImmediately) {
                     setUserVideoUrl(streamUrl);
                     setIsNormalizingVideo(false);
-                } else if (!streamUrl) {
+                } else if (streamUrl) {
+                    setIsNormalizingVideo(true);
+                } else {
                     setUserVideoUrl(null);
                     setIsNormalizingVideo(false);
                 }
@@ -322,21 +306,34 @@ export default function Score() {
         return () => {
             isMounted = false;
             abortController.abort();
-            if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
+            if (userRetryTimeoutRef.current) clearTimeout(userRetryTimeoutRef.current);
+            if (instructorRetryTimeoutRef.current) clearTimeout(instructorRetryTimeoutRef.current);
         };
     }, [attemptId]);
+
+    const handleUserVideoReady = useCallback(() => {
+        userRetryCountRef.current = 0;
+        setIsRetryingUserVideo(false);
+        setUserRetryPending(false);
+        setUserVideoError(false);
+    }, []);
 
     const handleUserVideoError = useCallback(() => {
         if (!attemptId) return;
         if (userRetryCountRef.current < MAX_VIDEO_RETRIES) {
             userRetryCountRef.current += 1;
             const streamUrl = getDanceAttemptStreamUrl(attemptId);
-            if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-            retryTimeoutRef.current = setTimeout(() => {
-                setUserVideoError(false);
+            setIsRetryingUserVideo(true);
+            setUserRetryPending(true);
+            setUserVideoError(false);
+            if (userRetryTimeoutRef.current) clearTimeout(userRetryTimeoutRef.current);
+            userRetryTimeoutRef.current = setTimeout(() => {
+                setUserRetryPending(false);
                 setUserVideoUrl(`${streamUrl}?t=${Date.now()}`);
-            }, 1000);
+            }, VIDEO_RETRY_INTERVAL_MS);
         } else {
+            setIsRetryingUserVideo(false);
+            setUserRetryPending(false);
             setUserVideoError(true);
             setIsPlaying(false);
         }
@@ -344,10 +341,58 @@ export default function Score() {
 
     const handleRetryUserVideo = useCallback(() => {
         if (!attemptId) return;
+        if (userRetryTimeoutRef.current) clearTimeout(userRetryTimeoutRef.current);
         userRetryCountRef.current = 0;
         setUserVideoError(false);
+        setIsRetryingUserVideo(true);
+        setUserRetryPending(false);
         setUserVideoUrl(`${getDanceAttemptStreamUrl(attemptId)}?t=${Date.now()}`);
     }, [attemptId]);
+
+    const handleInstructorVideoReady = useCallback(() => {
+        instructorRetryCountRef.current = 0;
+        setIsRetryingInstructorVideo(false);
+        setInstructorRetryPending(false);
+        setInstructorVideoError(false);
+    }, []);
+
+    const handleInstructorVideoError = useCallback(() => {
+        const refId = refVideoIdRef.current;
+        if (!refId) {
+            setIsRetryingInstructorVideo(false);
+            setInstructorRetryPending(false);
+            setInstructorVideoError(true);
+            return;
+        }
+        if (instructorRetryCountRef.current < MAX_VIDEO_RETRIES) {
+            instructorRetryCountRef.current += 1;
+            const streamUrl = getVideoStreamUrl(refId);
+            setIsRetryingInstructorVideo(true);
+            setInstructorRetryPending(true);
+            setInstructorVideoError(false);
+            if (instructorRetryTimeoutRef.current) clearTimeout(instructorRetryTimeoutRef.current);
+            instructorRetryTimeoutRef.current = setTimeout(() => {
+                setInstructorRetryPending(false);
+                setInstructorVideoUrl(`${streamUrl}?t=${Date.now()}`);
+            }, VIDEO_RETRY_INTERVAL_MS);
+        } else {
+            setIsRetryingInstructorVideo(false);
+            setInstructorRetryPending(false);
+            setInstructorVideoError(true);
+            setIsPlaying(false);
+        }
+    }, []);
+
+    const handleRetryInstructorVideo = useCallback(() => {
+        const refId = refVideoIdRef.current;
+        if (!refId) return;
+        if (instructorRetryTimeoutRef.current) clearTimeout(instructorRetryTimeoutRef.current);
+        instructorRetryCountRef.current = 0;
+        setInstructorVideoError(false);
+        setIsRetryingInstructorVideo(true);
+        setInstructorRetryPending(false);
+        setInstructorVideoUrl(`${getVideoStreamUrl(refId)}?t=${Date.now()}`);
+    }, []);
 
     const handleTimeUpdate = () => {
         const activeVid = userVideoRef.current || instructorVideoRef.current;
@@ -492,7 +537,13 @@ export default function Score() {
             : closest;
     }, null);
 
-    const controlsDisabled = isNormalizingVideo || (!userVideoUrl && !instructorVideoUrl);
+    const hasPlayableUserVideo = Boolean(userVideoUrl && !userVideoError);
+    const hasPlayableInstructorVideo = Boolean(instructorVideoUrl && !instructorVideoError);
+    const controlsDisabled =
+        isNormalizingVideo ||
+        isRetryingUserVideo ||
+        isRetryingInstructorVideo ||
+        (!hasPlayableUserVideo && !hasPlayableInstructorVideo);
 
     return (
         <div className="text-light p-4 d-flex flex-column attempt-page-wrapper">
@@ -569,26 +620,38 @@ export default function Score() {
                                 className="video-frame-box w-100 flex-grow-1 position-relative overflow-hidden d-flex justify-content-center align-items-center"
                                 style={{minHeight: '360px'}}
                             >
-                                {isNormalizingVideo ? (
-                                    <div
-                                        className="text-center text-secondary d-flex flex-column align-items-center gap-2">
-                                        <Spinner animation="border" variant="light" size="sm"/>
-                                        <span>Preparing video for playback...</span>
-                                    </div>
-                                ) : userVideoUrl && !userVideoError ? (
+                                {!isNormalizingVideo && !userRetryPending && userVideoUrl && !userVideoError && (
                                     <video
                                         key={userVideoUrl}
                                         ref={userVideoRef}
                                         src={userVideoUrl}
                                         preload="auto"
                                         className="position-absolute w-100 h-100 object-fit-contain"
-                                        style={{ transform: 'scaleX(-1)' }}
+                                        style={{
+                                            transform: 'scaleX(-1)',
+                                            opacity: isRetryingUserVideo ? 0 : 1,
+                                        }}
+                                        onLoadedData={handleUserVideoReady}
+                                        onCanPlay={handleUserVideoReady}
                                         onTimeUpdate={handleTimeUpdate}
                                         onEnded={handleVideoEnded}
                                         onError={handleUserVideoError}
                                         playsInline
                                         muted
                                     />
+                                )}
+                                {(isNormalizingVideo || isRetryingUserVideo) ? (
+                                    <div
+                                        className="position-relative text-center text-secondary d-flex flex-column align-items-center gap-2"
+                                        style={{zIndex: 2}}
+                                    >
+                                        <Spinner animation="border" variant="light" size="sm"/>
+                                        <span>
+                                            {isNormalizingVideo
+                                                ? 'Preparing video for playback...'
+                                                : 'Waiting for video to become available...'}
+                                        </span>
+                                    </div>
                                 ) : userVideoError ? (
                                     <div className="text-center d-flex flex-column align-items-center gap-2">
                                         <span className="text-secondary">User video unavailable</span>
@@ -601,9 +664,9 @@ export default function Score() {
                                             Retry
                                         </Button>
                                     </div>
-                                ) : (
+                                ) : !userVideoUrl ? (
                                     <span className="text-secondary">User video unavailable</span>
-                                )}
+                                ) : null}
                             </div>
                         </div>
 
@@ -621,21 +684,48 @@ export default function Score() {
                                 className="video-frame-box w-100 flex-grow-1 position-relative overflow-hidden d-flex justify-content-center align-items-center"
                                 style={{minHeight: '360px'}}
                             >
-                                {instructorVideoUrl && !instructorVideoError ? (
+                                {!instructorRetryPending && instructorVideoUrl && !instructorVideoError && (
                                     <video
+                                        key={instructorVideoUrl}
                                         ref={instructorVideoRef}
                                         src={instructorVideoUrl}
                                         preload="auto"
                                         className="position-absolute w-100 h-100 object-fit-contain"
-                                        style={{ transform: scoreData?.is_mirrored ? 'scaleX(-1)' : 'none' }}
+                                        style={{
+                                            transform: scoreData?.is_mirrored ? 'scaleX(-1)' : 'none',
+                                            opacity: isRetryingInstructorVideo ? 0 : 1,
+                                        }}
+                                        onLoadedData={handleInstructorVideoReady}
+                                        onCanPlay={handleInstructorVideoReady}
                                         onTimeUpdate={handleTimeUpdate}
                                         onEnded={handleVideoEnded}
-                                        onError={() => setInstructorVideoError(true)}
+                                        onError={handleInstructorVideoError}
                                         playsInline
                                     />
-                                ) : (
-                                    <span className="text-secondary">Instructor video unavailable</span>
                                 )}
+                                {isRetryingInstructorVideo ? (
+                                    <div
+                                        className="position-relative text-center text-secondary d-flex flex-column align-items-center gap-2"
+                                        style={{zIndex: 2}}
+                                    >
+                                        <Spinner animation="border" variant="light" size="sm"/>
+                                        <span>Waiting for video to become available...</span>
+                                    </div>
+                                ) : instructorVideoError ? (
+                                    <div className="text-center d-flex flex-column align-items-center gap-2">
+                                        <span className="text-secondary">Instructor video unavailable</span>
+                                        <Button
+                                            variant="outline-light"
+                                            size="sm"
+                                            className="rounded-pill px-3"
+                                            onClick={handleRetryInstructorVideo}
+                                        >
+                                            Retry
+                                        </Button>
+                                    </div>
+                                ) : !instructorVideoUrl ? (
+                                    <span className="text-secondary">Instructor video unavailable</span>
+                                ) : null}
                             </div>
                         </div>
                     </div>
