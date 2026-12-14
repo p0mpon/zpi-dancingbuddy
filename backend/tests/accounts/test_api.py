@@ -20,7 +20,7 @@ from core.images import ImageProcessingError
 from dance_attempts.models import DanceAttempt
 from videos.models import AnalysisStatus, Video, Visibility
 
-from . import services
+from accounts import services
 
 User = get_user_model()
 

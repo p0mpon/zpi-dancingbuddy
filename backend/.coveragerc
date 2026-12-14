@@ -1,0 +1,43 @@
+# Configuration of coverage.py, read by `coverage run` / `coverage report` from backend/.
+# Used by pytest-cov on every `pytest` run (flags in pytest.ini), see tests/README.md.
+
+[run]
+# Measure our code only (not Django or other installed packages): every app folder.
+# source_dirs, not `source = .`: core/, full_analysis/, video_analysis/ and audio_analysis/ have no
+# __init__.py, and with `source` a file there that no test imports would silently be left out of the
+# report (and the total would look better than it is). Add a new app folder here.
+source_dirs =
+    accounts
+    audio_analysis
+    core
+    dance_attempts
+    full_analysis
+    likes
+    video_analysis
+    videos
+    zpi_app
+# Line AND branch coverage: also checks that both ways out of every if/loop were taken.
+branch = True
+omit =
+    # the tests themselves and their helpers
+    tests/*
+    core/testing.py
+    zpi_app/test_runner.py
+    # generated or configuration-only code
+    */migrations/*
+    manage.py
+    zpi_app/settings/*
+    zpi_app/asgi.py
+    zpi_app/wsgi.py
+
+[report]
+show_missing = True
+skip_empty = True
+sort = Cover
+precision = 1
+exclude_also =
+    if __name__ == .__main__.:
+    raise NotImplementedError
+
+[html]
+directory = htmlcov

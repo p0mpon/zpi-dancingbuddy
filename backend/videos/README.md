@@ -245,9 +245,9 @@ Each layer has one job. The rule that matters most: **every write goes through `
 | `../core/ffmpeg.py` | ffprobe / ffmpeg wrappers shared with `dance_attempts`: `probe_video`, `read_duration_seconds`, `normalize_video`, `extract_frame`. No DB, no models (replaces `media_info.py`) |
 | `streaming.py` | `range_file_response()` (200 / 206 / 416), `parse_range_header()` (pure, unit-tested), `read_chunks()` (64 KB at a time)                                                                                                                              |
 | `admin.py` | `Video` in the Django admin (`/admin/`), analysis fields read-only |
-| `tests.py` | `/api/videos/` API tests, task tests, Range parser tests |
-| `tests_processing.py` | normalization, thumbnail, error codes, retries, reanalyze (real ffmpeg clips) |
-| `tests_library.py` | DAN-141: `VideoQuerySet`, filters, annotations, `/api/library/` (list, detail, liked list, like) |
+| `../tests/videos/test_api.py` | `/api/videos/` API tests, task tests, Range parser tests |
+| `../tests/videos/test_processing.py` | normalization, thumbnail, error codes, retries, reanalyze (real ffmpeg clips) |
+| `../tests/videos/test_library.py` | DAN-141: `VideoQuerySet`, filters, annotations, `/api/library/` (list, detail, liked list, like) |
 
 Outside the app:
 

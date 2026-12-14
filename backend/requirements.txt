@@ -29,6 +29,12 @@ scipy==1.16.3
 
 # Testing
 pytest==9.2.0
+# Runs the Django TestCase classes under pytest (config: backend/pytest.ini)
+pytest-django==4.14.0
+# Line + branch coverage of the test run (config: backend/.coveragerc)
+coverage==7.18.0
+# Runs coverage from inside pytest: `pytest` = tests + coverage table (flags in backend/pytest.ini)
+pytest-cov==7.1.0
 # A fake S3 inside the test process (tests of the S3 code paths, no network).
 moto[s3]==5.2.6
 

@@ -29,10 +29,10 @@ Django 6.1 + Django REST Framework + PostgreSQL, run with Docker Compose.
 | `base.py` | everything (imported by others) | shared config, reads env vars           |
 | `dev.py`  | `manage.py`, `wsgi.py` default  | `DEBUG=True`, insecure key fallback     |
 | `prod.py` | `asgi.py` default               | requires all secrets, HTTPS hardening   |
+| `test.py` | `pytest` (set in `pytest.ini`)  | fast hashing, separate media, tasks run inline |
 
 Production is served over **ASGI** with uvicorn (`uvicorn zpi_app.asgi:application`).
 `wsgi.py` only exists because `runserver` (dev) uses it.
-| `test.py` | `manage.py test --settings=…`   | fast hashing, separate media folder     |
 
 `DJANGO_SETTINGS_MODULE` in `.env` overrides the defaults. Audit production settings with:
 ```
@@ -55,13 +55,28 @@ docker compose restart celery-worker     # after changing task code (the worker 
 ```
 
 The analysis itself isn't connected yet: see the TODO in `videos/tasks.py` (`run_analysis`).
-Tests don't need Redis: `settings/test.py` runs tasks inline (`CELERY_TASK_ALWAYS_EAGER`).
+
+## Tests
+
+All tests live in `tests/`. Run them from the repo root (the folder with `docker-compose.yml`) with the containers up:
+
+```
+docker compose exec -T dancing-buddy-backend pytest                        # all tests + coverage table
+docker compose exec -T dancing-buddy-backend pytest --cov-report=html      # + HTML report in backend/htmlcov/index.html
+docker compose exec -T dancing-buddy-backend pytest --no-cov tests/videos  # one folder, no coverage
+```
+
+Usual pytest options work: `-k word` (filter by name), `-x` (stop at first failure),
+`--lf` (rerun only what failed), `-v` (list every test).
+
+- The test settings are forced by `pytest.ini`, and a run with any other settings is stopped.
+  Tests never touch the dev database, and they don't need Redis: Celery tasks run inline.
+- What each test covers: [`tests/README.md`](tests/README.md). Coverage numbers and gaps: [`tests/COVERAGE.md`](tests/COVERAGE.md).
 
 ## Common commands
 
 ```
 docker compose exec dancing-buddy-backend python manage.py makemigrations
-docker compose exec dancing-buddy-backend python manage.py test --settings=zpi_app.settings.test
 docker compose down        # stop (DB data kept in the postgres_data volume)
 docker compose down -v     # stop AND wipe the database
 ```
