@@ -92,10 +92,41 @@ def extract_pose_features(
     return joints_data, hip_y_norm, hip_rot
 
 
+def _savgol_irregular(
+        values: np.ndarray,
+        timestamps: np.ndarray,
+        window_length: int,
+        polyorder: int
+) -> np.ndarray:
+    """Apply Savitzky-Golay smoothing using actual sample timestamps."""
+    n_frames = len(values)
+    flat = np.asarray(values, dtype=float).reshape(n_frames, -1)
+    smoothed = np.empty_like(flat)
+    half = window_length // 2
+
+    for i in range(n_frames):
+        start = max(0, min(i - half, n_frames - window_length))
+        end = start + window_length
+
+        dt = timestamps[start:end] - timestamps[i]
+        scale = float(np.max(np.abs(dt)))
+        if scale == 0.0:
+            smoothed[i] = flat[start:end].mean(axis=0)
+            continue
+
+        degree = min(polyorder, len(np.unique(dt)) - 1)
+        vander = np.vander(dt / scale, N=degree + 1, increasing=True)
+        coeffs, _, _, _ = np.linalg.lstsq(vander, flat[start:end], rcond=None)
+        smoothed[i] = coeffs[0]
+
+    return smoothed.reshape(values.shape)
+
+
 def smooth_coordinates(
         coords: np.ndarray,
         window_length: int = 11,
-        polyorder: int = 3
+        polyorder: int = 3,
+        timestamps: Optional[np.ndarray] = None
 ) -> np.ndarray:
     if len(coords) < window_length:
         window_length = len(coords)
@@ -106,7 +137,15 @@ def smooth_coordinates(
         return coords
 
     smoothed = coords.copy()
-    smoothed[:, :, :3] = savgol_filter(coords[:, :, :3], window_length, polyorder, axis=0)
+    if timestamps is None:
+        smoothed[:, :, :3] = savgol_filter(coords[:, :, :3], window_length, polyorder, axis=0)
+    else:
+        t = np.asarray(timestamps, dtype=float)
+        if len(t) != len(coords):
+            raise ValueError(
+                f"timestamps length ({len(t)}) must match coords length ({len(coords)})."
+            )
+        smoothed[:, :, :3] = _savgol_irregular(coords[:, :, :3], t, window_length, polyorder)
 
     return smoothed
 
