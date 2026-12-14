@@ -27,9 +27,6 @@ Before DAN-171: 301 tests, 64.3 % line, 32.4 % branch, 58.2 % total.
 ## Known issues found by the tests
 
 Each is marked `@TODO` in the code.
-- **Bug:** `raw_frame_processor` smooths with Savitzky-Golay as if frames were evenly spaced, so with
-  dropped webcam frames the per-frame speed swings ±30 % (the average is right). Pinned by an
-  `xfail(strict=True)` test: remove the mark once it's fixed.
 - **Scoring is generous:** 15–20° error or a quarter-period phase shift still scores 100.
 - **`delay_sec` is imprecise:** ties inside ±0.15 s and the global offset make the
   "Too late / Too early / On time" labels on the score page unreliable.

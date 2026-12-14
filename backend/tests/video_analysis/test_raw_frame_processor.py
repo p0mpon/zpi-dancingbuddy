@@ -157,11 +157,6 @@ class TestKinematics:
 
         assert sum(velocities) / len(velocities) == pytest.approx(-60.0, rel=0.05)
 
-    @pytest.mark.xfail(strict=True, reason=(
-        'known bug (DAN-171): the Savitzky-Golay smoothing treats frames as evenly spaced, so with '
-        'dropped frames the per-frame speed swings about +-30% around the real one (-54 / -79 for -60). '
-        'Remove this mark once the smoothing takes the timestamps into account.'
-    ))
     def test_uneven_webcam_frame_rate_gives_the_same_speed_on_every_frame(self):
         for frame in _middle(self._dropped_frames()):
             assert frame.joints['l_elbow'].angular_velocity == pytest.approx(-60.0, rel=0.1)

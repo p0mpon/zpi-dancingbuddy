@@ -54,8 +54,6 @@ docker compose logs -f celery-worker     # watch tasks run
 docker compose restart celery-worker     # after changing task code (the worker doesn't auto-reload)
 ```
 
-The analysis itself isn't connected yet: see the TODO in `videos/tasks.py` (`run_analysis`).
-
 ## Tests
 
 All tests live in `tests/`. Run them from the repo root (the folder with `docker-compose.yml`) with the containers up:
