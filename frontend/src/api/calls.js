@@ -333,8 +333,7 @@ export async function getFullLibraryVideo(id){
     try {
         const response = await api.get(API_ENDPOINTS.video_details(id))
         const stream_response = await api.get(API_ENDPOINTS.video_stream(id), {
-            responseType: 'blob',
-            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
+            responseType: 'blob'
         });
 
         const blob = URL.createObjectURL(stream_response.data);
