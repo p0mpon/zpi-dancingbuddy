@@ -218,7 +218,7 @@ export default function VideoPreviewModal({ previewVideo, onHide, switchToVideoV
                                     onClick={switchToVideoView}
                                 >
                                     <PlayFill size={15}/>
-                                    <span>Practice!</span>
+                                    <span>Play!</span>
                                 </Button>
                             </div>
                         </Col>
