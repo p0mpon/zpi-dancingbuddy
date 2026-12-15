@@ -1,6 +1,6 @@
 
 import { createContext, useContext, useState, useEffect } from 'react';
-import {getCSRFToken, getCurrentUser, loginUser, logoutUser, registerUser} from "../api/calls";
+import {getUser, loginUser} from "../api/calls";
 
 const AuthContext = createContext(null);
 
@@ -9,53 +9,41 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const initializeApp = async () => {
+        const checkAuth = async () => {
             try {
-                await getCSRFToken();
-
-                const userData = await getCurrentUser();
-                setUser(userData);
+                const userData = await getUser();
+                if (userData) {
+                    setUser(userData);
+                }
             } catch (error) {
-                console.error("Failed to initialize security context:", error);
+                setUser(null);
             } finally {
                 setLoading(false);
             }
         };
 
-        initializeApp();
+        checkAuth();
     }, []);
 
-    const login = async (userData) => {
-        // userData = { username: '...', password: '...' }
-        await loginUser(userData);
-
-        const current_user = await getCurrentUser();
-        setUser(current_user);
-    };
-
-    const register = async (userData) => {
-        // userData = { nickname: '...', username: '...', password: '...' }
-
-        await registerUser(userData);
-
-        await login({
-            username: userData.username,
-            password: userData.password
-        });
+    const login = async (username, password) => {
+        const userData = await loginUser(username, password);
+        if (userData) {
+            setUser(userData);
+            return true;
+        }
+        return false;
     };
 
     const logout = async () => {
         try {
-            await logoutUser();
+            setUser(null);
         } catch (error) {
             console.error("Logout failed", error);
-        } finally {
-            setUser(null);
         }
     };
 
     return (
-        <AuthContext.Provider value={{ user, register, login, logout, loading }}>
+        <AuthContext.Provider value={{ user, login, logout, loading }}>
             {children}
         </AuthContext.Provider>
     );
