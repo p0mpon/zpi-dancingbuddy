@@ -25,7 +25,9 @@ from dance_attempts.tasks import analyse_attempt, normalize_attempt_recording
 from videos.models import MAX_ANALYSIS_RUNS, AnalysisError, AnalysisStatus, Video
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
-SCORE = ([{'score': 0.9}], 90)
+# analyse_attempt calls _run_score_analysis_with_offset: (score_details, score, trim offset in seconds).
+SCORING = 'dance_attempts.tasks._run_score_analysis_with_offset'
+SCORE = ([{'score': 0.9}], 90, 0.0)
 
 
 def clip_upload(name='recording.mp4', **options):
@@ -70,23 +72,45 @@ class AttemptProcessingTestCase(TestCase):
 class ScoringTests(AttemptProcessingTestCase):
     def test_score_is_saved(self):
         attempt = self.attempt()
-        with mock.patch('dance_attempts.tasks.run_score_analysis', return_value=SCORE) as score:
+        with mock.patch(SCORING, return_value=SCORE) as score:
             analyse_attempt(attempt.pk)
-        score.assert_called_once_with([{'ref': 1}], [{'mp': 1}])
+        # No recording to normalize: the offset already stored on the attempt (0.0) is reused.
+        score.assert_called_once_with([{'ref': 1}], [{'mp': 1}], fixed_trim_offset=0.0)
         attempt.refresh_from_db()
         self.assertEqual((attempt.status, attempt.score, attempt.analysis_runs), (AnalysisStatus.DONE, 90, 1))
 
     def test_score_does_not_need_a_readable_recording(self):
         attempt = self.attempt(SimpleUploadedFile('bad.mp4', b'not a video'))
-        with mock.patch('dance_attempts.tasks.run_score_analysis', return_value=SCORE):
+        with mock.patch(SCORING, return_value=SCORE), \
+                mock.patch('dance_attempts.tasks.normalize_attempt_recording') as normalize:
             analyse_attempt(attempt.pk)
         attempt.refresh_from_db()
         self.assertEqual(attempt.status, AnalysisStatus.DONE)
         self.assertFalse(attempt.is_normalized)
+        # Scoring queues the normalization itself, trimmed by the offset it estimated.
+        normalize.delay.assert_called_once_with(attempt.pk, start_offset_seconds=0.0)
+
+    def test_estimated_offset_is_passed_to_normalization(self):
+        attempt = self.attempt(clip_upload())
+        with mock.patch(SCORING, return_value=([], 80, 0.3)) as score, \
+                mock.patch('dance_attempts.tasks.normalize_attempt_recording') as normalize:
+            analyse_attempt(attempt.pk)
+        # Not normalized yet: no fixed offset, the scoring estimates one.
+        score.assert_called_once_with([{'ref': 1}], [{'mp': 1}], fixed_trim_offset=None)
+        normalize.delay.assert_called_once_with(attempt.pk, start_offset_seconds=0.3)
+
+    def test_normalized_recording_is_not_normalized_again(self):
+        attempt = self.attempt(clip_upload(), is_normalized=True, recording_trim_offset=0.25)
+        with mock.patch(SCORING, return_value=SCORE) as score, \
+                mock.patch('dance_attempts.tasks.normalize_attempt_recording') as normalize:
+            analyse_attempt(attempt.pk)
+        # Reanalysis reuses the trim already baked into the stored file.
+        score.assert_called_once_with([{'ref': 1}], [{'mp': 1}], fixed_trim_offset=0.25)
+        normalize.delay.assert_not_called()
 
     def test_scoring_error_is_code_5(self):
         attempt = self.attempt()
-        with mock.patch('dance_attempts.tasks.run_score_analysis', side_effect=ValueError('bad')):
+        with mock.patch(SCORING, side_effect=ValueError('bad')):
             with self.assertLogs('dance_attempts.tasks'):
                 analyse_attempt(attempt.pk)
         attempt.refresh_from_db()
@@ -106,7 +130,7 @@ class ScoringTests(AttemptProcessingTestCase):
         attempt = self.attempt(
             status=AnalysisStatus.FAILED, analysis_error_code=AnalysisError.ANALYSIS_FAILED, analysis_runs=1,
         )
-        with mock.patch('dance_attempts.tasks.run_score_analysis', return_value=SCORE):
+        with mock.patch(SCORING, return_value=SCORE):
             analyse_attempt(attempt.pk)
         attempt.refresh_from_db()
         self.assertIsNone(attempt.analysis_error_code)
@@ -167,7 +191,7 @@ class NormalizationTests(AttemptProcessingTestCase):
     def test_delete_during_normalization_leaves_no_file(self):
         attempt = self.attempt(clip_upload())
 
-        def delete_meanwhile(src, dst, *, has_audio):
+        def delete_meanwhile(src, dst, **options):
             shutil.copy(src, dst)
             DanceAttempt.objects.filter(pk=attempt.pk).delete()
 
@@ -190,7 +214,8 @@ class NormalizationTests(AttemptProcessingTestCase):
 
 
 class CreateAttemptTests(AttemptProcessingTestCase):
-    def test_both_tasks_are_queued_after_commit(self):
+    def test_only_scoring_is_queued_after_commit(self):
+        # Normalization is queued later by analyse_attempt, once it knows the trim offset.
         with mock.patch('dance_attempts.services.start_attempt_analysis') as score, \
                 mock.patch('dance_attempts.services.start_attempt_normalization') as normalize:
             with self.captureOnCommitCallbacks() as callbacks:
@@ -203,7 +228,7 @@ class CreateAttemptTests(AttemptProcessingTestCase):
             for callback in callbacks:
                 callback()
         score.assert_called_once_with(attempt=attempt)
-        normalize.assert_called_once_with(attempt=attempt)
+        normalize.assert_not_called()
 
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
@@ -236,11 +261,13 @@ class ReanalyzeTests(APITestCase):
         self.assertIsNone(attempt.analysis_error_code)
         self.assertEqual(attempt.analysis_runs, 2)
 
-    def test_no_runs_left_is_409(self):
+    def test_no_run_limit(self):
+        # Since DAN-223 any attempt can be reanalyzed, however many runs it has used.
         attempt = self.failed_attempt(runs=MAX_ANALYSIS_RUNS)
-        self.assertEqual(self.post(attempt).status_code, status.HTTP_409_CONFLICT)
+        with self.captureOnCommitCallbacks():
+            self.assertEqual(self.post(attempt).status_code, status.HTTP_202_ACCEPTED)
         attempt.refresh_from_db()
-        self.assertEqual(attempt.status, AnalysisStatus.FAILED)
+        self.assertEqual(attempt.status, AnalysisStatus.PENDING)
 
     def test_dto_has_the_error_code_only(self):
         attempt = self.failed_attempt()
@@ -251,7 +278,9 @@ class ReanalyzeTests(APITestCase):
                 self.assertEqual(data['reference_video_id'], self.video.pk)
                 self.assertNotIn('reference_video_url', data)
                 self.assertNotIn('analysis_runs', data)
-                self.assertNotIn('is_normalized', data)
+        # The score page needs is_normalized to align the replay (DAN-224); the list doesn't.
+        self.assertNotIn('is_normalized', DanceAttemptSerializer(attempt).data)
+        self.assertIn('is_normalized', DanceAttemptDetailSerializer(attempt).data)
 
 
 @override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)

@@ -240,14 +240,16 @@ class DanceAttemptViewSetTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         self.assertEqual(response.data['status'], AnalysisStatus.PENDING)
 
-    def test_reanalyze_pending_attempt_returns_409(self):
-        # GIVEN an attempt that is already PENDING (not failed)
+    def test_reanalyze_done_attempt_success(self):
+        # GIVEN an attempt that was already scored (not failed)
         attempt = DanceAttempt.objects.create(
-            user=self.user, reference_video=self.video, status=AnalysisStatus.PENDING
+            user=self.user, reference_video=self.video, status=AnalysisStatus.DONE, score=70
         )
 
         # WHEN we trigger reanalyze
         response = self.client.post(f'{self.BASE_URL}/{attempt.id}/reanalyze/')
 
-        # THEN returns 409
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        # THEN it is accepted too (since DAN-223 any attempt can be reanalyzed) and the old score is cleared
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data['status'], AnalysisStatus.PENDING)
+        self.assertIsNone(response.data['score'])

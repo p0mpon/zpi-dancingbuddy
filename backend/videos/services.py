@@ -246,6 +246,8 @@ def delete_video(*, video):
     signal in videos/signals.py, which also covers the admin, bulk deletes and deleting the owner."""
     video.delete()
 
+# @TODO: dead code: the commented-out publish_video / unpublish_video below are replaced by PATCH on
+#  visibility (update_video). Remove the block (DAN-171).
 #   ENDPOINTS not used - use regular PATCH for visibility
 #
 # def publish_video(*, video):

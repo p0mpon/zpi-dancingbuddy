@@ -213,6 +213,7 @@ def process_raw_frames(
         [frame.vis_landmarks for frame in parsed_frames], dtype=float
     )
 
+
     smoothed_world_coords = smooth_coordinates(
         world_coords,
         window_length=window_length,

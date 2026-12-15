@@ -1,4 +1,4 @@
-"""Settings for the test suite: `python manage.py test --settings=zpi_app.settings.test`."""
+"""Settings for the test suite. Loaded by pytest (pytest.ini: --ds); how to run the tests: tests/README.md."""
 
 from .dev import *  # noqa: F401,F403
 from .base import BASE_DIR
@@ -10,7 +10,7 @@ PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 MEDIA_ROOT = BASE_DIR / 'test_media'
 
 # Tests always use local disk, even if .env sets USE_S3=true for the dev server.
-# The S3 code paths are tested with a fake S3 (moto) in core/tests_files.py.
+# The S3 code paths are tested with a fake S3 (moto) in tests/core/test_files.py.
 USE_S3 = False
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},

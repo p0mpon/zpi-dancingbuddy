@@ -14,10 +14,10 @@ from rest_framework.test import APITestCase
 
 from dance_attempts.models import DanceAttempt
 
-from .models import AnalysisStatus, Difficulty, Video, Visibility
+from videos.models import AnalysisStatus, Difficulty, Video, Visibility
 from core.streaming import RangeNotSatisfiable, parse_range_header
 from core.testing import make_clip
-from .tasks import normalize_video_file
+from videos.tasks import normalize_video_file
 
 # Uploaded files go to a throw-away folder, removed after the test class runs.
 TEST_MEDIA_ROOT = tempfile.mkdtemp()

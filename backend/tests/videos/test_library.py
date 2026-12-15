@@ -2,7 +2,7 @@
 Tests for DAN-141: who sees which video (VideoQuerySet), the shared filters, and /api/library/.
 
 The files are never opened here, so `path_to_resource` is just a dummy path string and no
-MEDIA_ROOT override is needed (the stream tests, which do read files, are in videos/tests.py).
+MEDIA_ROOT override is needed (the stream tests, which do read files, are in tests/videos/test_api.py).
 """
 
 from datetime import timedelta
@@ -22,7 +22,7 @@ from dance_attempts.models import DanceAttempt
 from likes.models import VideoLike
 from likes.services import like_video
 
-from .filters import (
+from videos.filters import (
     LibraryFilterParams,
     MyVideosFilterParams,
     VideoFilterParams,
@@ -32,7 +32,7 @@ from .filters import (
     only_liked_by,
     validate_params,
 )
-from .models import AnalysisStatus, Difficulty, Video, Visibility
+from videos.models import AnalysisStatus, Difficulty, Video, Visibility
 
 User = get_user_model()
 
@@ -120,7 +120,8 @@ class FilterParamsTests(SimpleTestCase):
     """The query-param serializers alone: what is accepted, what is a 400."""
 
     def test_nothing_sent_is_valid_and_empty(self):
-        self.assertEqual(validate_params(LibraryFilterParams, QueryDict('')), {})
+        # A missing multiple-choice param still comes back, as an empty list (= no filter).
+        self.assertEqual(validate_params(LibraryFilterParams, QueryDict('')), {'difficulty': []})
 
     def test_valid_values_are_returned(self):
         params = validate_params(
@@ -129,12 +130,19 @@ class FilterParamsTests(SimpleTestCase):
         )
         self.assertEqual(
             dict(params),
-            {'search': 'salsa', 'difficulty': 'beginner', 'author': 'Ana', 'ordering': 'likes', 'scope': 'mine'},
+            {'search': 'salsa', 'difficulty': ['beginner'], 'author': 'Ana', 'ordering': 'likes', 'scope': 'mine'},
         )
 
     def test_empty_values_are_accepted(self):
         params = validate_params(MyVideosFilterParams, QueryDict('difficulty=&ordering=&visibility=&search='))
-        self.assertEqual(set(params.values()), {''})
+        self.assertEqual(
+            dict(params),
+            {'difficulty': [''], 'ordering': '', 'visibility': [''], 'search': '', 'analysis_status': []},
+        )
+
+    def test_a_param_can_be_repeated(self):
+        params = validate_params(VideoFilterParams, QueryDict('difficulty=beginner&difficulty=advanced&difficulty=beginner'))
+        self.assertEqual(params['difficulty'], ['beginner', 'advanced'])      # duplicates dropped, order kept
 
     def test_bad_choice_is_a_field_error(self):
         cases = [
@@ -152,7 +160,7 @@ class FilterParamsTests(SimpleTestCase):
 
     def test_params_of_another_endpoint_are_ignored(self):
         # The liked list has no `scope`; an unknown param is dropped, not an error.
-        self.assertEqual(validate_params(VideoFilterParams, QueryDict('scope=bar&visibility=hidden')), {})
+        self.assertEqual(validate_params(VideoFilterParams, QueryDict('scope=bar&visibility=hidden')), {'difficulty': []})
 
 
 class FilterVideosTests(TestCase):
@@ -193,7 +201,8 @@ class FilterVideosTests(TestCase):
         make_video(self.ana, 'Easy', difficulty=Difficulty.BEGINNER)
         make_video(self.ana, 'Hard', difficulty=Difficulty.ADVANCED)
         make_video(self.ana, 'Not set')
-        self.assertEqual(titles(self.filtered(difficulty='advanced')), ['Hard'])
+        self.assertEqual(titles(self.filtered(difficulty=['advanced'])), ['Hard'])
+        self.assertCountEqual(titles(self.filtered(difficulty=['advanced', 'beginner'])), ['Hard', 'Easy'])
 
     def test_author_is_exact_but_ignores_case(self):
         make_video(self.ana, 'By Ana')
@@ -206,15 +215,23 @@ class FilterVideosTests(TestCase):
         make_video(self.ana, 'Pending')
         make_video(self.ana, 'Failed', analysis_status=AnalysisStatus.FAILED)
         make_video(self.ana, 'Published', public=True)
-        self.assertEqual(titles(self.filtered(analysis_status='failed')), ['Failed'])
-        self.assertEqual(titles(self.filtered(visibility='public')), ['Published'])
-        self.assertCountEqual(titles(self.filtered(visibility='private')), ['Pending', 'Failed'])
+        self.assertEqual(titles(self.filtered(analysis_status=['failed'])), ['Failed'])
+        self.assertEqual(titles(self.filtered(visibility=['public'])), ['Published'])
+        self.assertCountEqual(titles(self.filtered(visibility=['private'])), ['Pending', 'Failed'])
+
+    def test_empty_choice_is_no_filter(self):
+        # ?visibility= (empty) validates to [''] and must not become `visibility IN ('')`.
+        make_video(self.ana, 'Pending')
+        make_video(self.ana, 'Published', public=True)
+        for field in ('difficulty', 'analysis_status', 'visibility'):
+            with self.subTest(field=field):
+                self.assertCountEqual(titles(self.filtered(**{field: ['']})), ['Pending', 'Published'])
 
     def test_filters_combine_with_and(self):
         make_video(self.ana, 'Salsa easy', difficulty=Difficulty.BEGINNER)
         make_video(self.ana, 'Salsa hard', difficulty=Difficulty.ADVANCED)
         make_video(self.bob, 'Salsa easy too', difficulty=Difficulty.BEGINNER)
-        self.assertEqual(titles(self.filtered(search='salsa', difficulty='beginner', author='ana')), ['Salsa easy'])
+        self.assertEqual(titles(self.filtered(search='salsa', difficulty=['beginner'], author='ana')), ['Salsa easy'])
 
     # ==== ordering
 
@@ -654,7 +671,7 @@ class LibraryVisitorApiTests(LibraryApiTestCase):
 
 
 class LikeApiTests(LibraryApiTestCase):
-    """PUT / DELETE /api/library/{id}/like/ at the HTTP level (the counting is tested in likes/tests/)."""
+    """PUT / DELETE /api/library/{id}/like/ at the HTTP level (the counting is tested in tests/likes/)."""
 
     def stored_likes_count(self, video):
         return Video.objects.get(pk=video.pk).likes_count

@@ -162,8 +162,6 @@ class VideoViewSet(viewsets.ViewSet):
         # The frontend polls retrieve for analysis_status and asks for this once it's 'done'.
         if not video.is_analysed:
             return Response({'detail': 'Video is not analysed yet.'}, status=status.HTTP_409_CONFLICT)
-        # TODO: the json_analysis format isn't decided yet (list of Frame vs DAN-35's ChoreoData);
-        # it's returned as stored.
         return Response(video.json_analysis)
 
 

@@ -1,4 +1,4 @@
-"""User model rules. The API is tested in tests_api.py."""
+"""User model rules. The API is tested in test_api.py."""
 
 from django.contrib.auth import authenticate, get_user_model
 from django.core.exceptions import ValidationError
