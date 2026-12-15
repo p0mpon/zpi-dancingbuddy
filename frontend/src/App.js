@@ -8,7 +8,7 @@ import {AuthProvider} from "./context/AuthContext";
 export default function App() {
     return (
         <AuthProvider>
-            <div className="app-container min-vh-100">
+            <div className="app-container min-vh-100 pb-5">
                 <BrowserRouter>
                     <AppRoutes />
                 </BrowserRouter>

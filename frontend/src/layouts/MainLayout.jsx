@@ -6,23 +6,21 @@ import {VideoUploadModal} from "../components/Modals/VideoUpdateModals/VideoUplo
 
 export default function MainLayout({showSearch}) {
     const [showUpload, setShowUpload] = useState(false);
-    const [refreshKey, setRefreshKey] = useState(0);
     return (
         <>
             <TopBar
-                showSearch={showSearch}
-                onOpenUpload={() => setShowUpload(true)}
+            showSearch={showSearch}
+            onOpenUpload={() => setShowUpload(true)}
             />
             <main className="main-content top-bar">
                 <Container className="py-4">
-                    <Outlet context={{refreshKey}}/>
+                    <Outlet />
                 </Container>
             </main>
-
+            
             <VideoUploadModal
                 show={showUpload}
                 onClose={() => setShowUpload(false)}
-                onUploadSuccess={() => setRefreshKey(prev => prev + 1)}
             />
         </>
     );
