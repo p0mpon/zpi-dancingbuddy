@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "dancingbuddy-dev",
+      "credentials": [
+        {
+          "accessKey": "dancingbuddy-dev",
+          "secretKey": "dancingbuddy-dev-secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

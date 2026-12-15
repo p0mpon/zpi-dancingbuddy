@@ -1,0 +1,109 @@
+
+:root {
+    --bs-primary: var(--purple-1);
+    --bs-body-bg: var(--purple-1);
+    --bs-body-color: var(--white);
+    --bs-card-bg: var(--black);
+    --bs-tooltip-color: var(--purple-6);
+    
+    --topbar-height: 64px;
+    --your-video-badge-color: var(--green-dark);
+    --difficulty-badge-color: var(--yellow-1);
+    --visibility-badge-color: var(--green-dark);
+}
+
+@media (min-width: 768px) {
+    .video-list-main {
+        padding-left: calc(240px + 1.5rem);
+    }
+}
+
+@media (max-width: 767px) {
+    .video-sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+        overflow-y: visible;
+        margin-bottom: 1rem;
+    }
+}
+
+.main-content.top-bar {
+    padding-top: var(--topbar-height);
+}
+
+.video-box {
+    height: 520px;
+    background-color: color-mix(in srgb, var(--black) 90%, transparent) !important;
+}
+
+.nav-tabs .nav-link.tab-format {
+    --bs-nav-link-padding-x: 2rem;
+    padding-inline: var(--bs-nav-link-padding-x) !important;
+    letter-spacing: 0.03em;
+}
+
+
+.app-input,
+.app-input:focus {
+    background-color: var(--black) !important;
+    color: var(--white) !important;
+    border: 1px solid var(--purple-6) !important;
+    border-radius: 6px;
+    box-shadow: none !important;
+}
+
+.app-input::placeholder {
+    color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.app-input option {
+    background-color: var(--black);
+    color: var(--white);
+}
+
+.app-input::file-selector-button {
+    background-color: var(--purple-4);
+    color: var(--white);
+    border: none;
+    border-radius: 4px;
+    padding: 0.35rem 0.75rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+}
+
+.app-input::file-selector-button:hover {
+    background-color: var(--hover-accent-bg);
+}
+
+.app-btn-primary {
+    background-color: var(--purple-4) !important;
+    border-color: var(--purple-4) !important;
+    color: var(--white) !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+}
+
+.app-btn-primary:hover:not(:disabled),
+.app-btn-primary:focus:not(:disabled) {
+    background-color: var(--hover-accent-bg) !important;
+    border-color: var(--hover-accent-bg) !important;
+    color: var(--white) !important;
+}
+
+.app-btn-primary:disabled {
+    opacity: 0.5;
+}
+
+.app-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.app-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.app-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+}

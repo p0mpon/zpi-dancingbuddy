@@ -58,6 +58,8 @@ INSTALLED_APPS = [
     # Local
     'accounts',
     'videos',
+    'likes',
+    'dance_attempts',
 ]
 
 MIDDLEWARE = [
@@ -133,6 +135,8 @@ AUTH_USER_MODEL = 'accounts.User'
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        # Django's default list has email / first_name / last_name (always empty here), not nickname.
+        'OPTIONS': {'user_attributes': ('username', 'nickname')},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
@@ -167,19 +171,88 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Media files (user uploads, e.g. dance videos)
-# Stored on local disk for now; switching to S3 later only changes STORAGES.
+# Local disk by default; USE_S3=true moves media and static files to S3 (see STORAGES below).
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-STORAGES = {
-    'default': {
-        'BACKEND': 'django.core.files.storage.FileSystemStorage',
-    },
-    'staticfiles': {
-        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
-    },
-}
+# Max request body Django reads into memory (JSON etc., not file uploads).
+# Django's default is 2.5 MB, too small for dance attempt JSON from the frontend.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB
+
+# Every FileField saves, opens, deletes and builds URLs through a storage backend:
+#   'default'     -> user uploads (videos, recordings, avatars, thumbnails)
+#   'staticfiles' -> CSS/JS gathered by `collectstatic`
+# The code only calls storage methods (save/open/delete/url), so switching the
+# backend here moves the files without changing the code that uses them.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#storages
+USE_S3 = env_bool("USE_S3", False)
+
+if USE_S3:
+    # django-storages' S3Storage keeps the files in an S3 bucket instead of on disk.
+    # https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html
+    #
+    # Credentials: when AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are empty, boto3 looks
+    # for them itself, e.g. from the IAM role of the AWS machine Django runs on (no keys to leak).
+    # Temporary keys (Learner Lab) also need AWS_SESSION_TOKEN in the environment; it is read from there.
+    AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID", "") or None
+    AWS_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY", "") or None
+    AWS_S3_REGION_NAME = env("AWS_S3_REGION_NAME")
+    # Only for an S3-compatible server other than AWS (SeaweedFS in dev). Empty = real AWS.
+    AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", "") or None
+    if AWS_S3_ENDPOINT_URL:
+        # 'path' puts the bucket in the path (host/bucket/key) instead of the host name
+        # (bucket.host/key), which a local server can't resolve.
+        AWS_S3_ADDRESSING_STYLE = 'path'
+    AWS_S3_SIGNATURE_VERSION = 's3v4'
+
+    # One private bucket for everything; media and static files live in their own folders
+    # ("location" = the folder every file name of that storage is put under).
+    AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME")
+    # The bucket is private, so every URL Django gives out is a presigned link: signed with
+    # our credentials, valid for this many seconds. Django decides who gets one; S3 only
+    # checks that the signature is valid and not expired.
+    AWS_QUERYSTRING_EXPIRE = int(env("AWS_QUERYSTRING_EXPIRE", "900"))  # 15 min
+
+    STORAGES = {
+        'default': {
+            'BACKEND': 'storages.backends.s3.S3Storage',
+            'OPTIONS': {
+                'bucket_name': AWS_STORAGE_BUCKET_NAME,
+                'location': 'media',                # media/videos/..., media/avatars/...
+                'querystring_auth': True,
+                'querystring_expire': AWS_QUERYSTRING_EXPIRE,
+                # Never replace an existing file: a second upload with the same name gets a
+                # suffix, like on local disk (S3 would silently overwrite it).
+                'file_overwrite': False,
+                # No per-file ACL: the bucket has ACLs disabled and would reject uploads with one.
+                'default_acl': None,
+            },
+        },
+        'staticfiles': {
+            'BACKEND': 'storages.backends.s3.S3Storage',
+            'OPTIONS': {
+                'bucket_name': AWS_STORAGE_BUCKET_NAME,
+                'location': 'static',               # static/admin/css/...
+                # Signed too: the bucket isn't public. Each page render signs its CSS/JS links
+                # (a local calculation, no request to AWS), so they never run out while in use.
+                'querystring_auth': True,
+                'querystring_expire': AWS_QUERYSTRING_EXPIRE,
+                # collectstatic replaces changed files under the same name.
+                'file_overwrite': True,
+                'default_acl': None,
+            },
+        },
+    }
+else:
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+        },
+    }
 
 
 # Django REST Framework
@@ -188,12 +261,37 @@ STORAGES = {
 REST_FRAMEWORK = {
     # Session auth = the browser's login cookie + CSRF token. Works with <video src>.
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
+        'accounts.authentication.SessionAuthentication',
     ],
     # Secure by default: every endpoint requires login unless it opts out.
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.LimitOffsetPagination',
+    'PAGE_SIZE': 20,
+    # Per-IP limits for the endpoints that guess passwords / codes (D1.2), used by views with
+    # ScopedRateThrottle + throttle_scope. Counters live in the cache (CACHES below).
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '5/min',
+        'register': '3/min',
+        'password_reset': '5/min',
+    },
+    # How many reverse proxies stand in front of Django. With a proxy, every request comes from the
+    # proxy's IP, so all users would share one limit; set this so the IP is read from X-Forwarded-For.
+    # Unset (None) = use REMOTE_ADDR (no proxy, e.g. the dev server).
+    'NUM_PROXIES': int(env("DRF_NUM_PROXIES", "")) if env("DRF_NUM_PROXIES", "") else None,
+}
+
+
+# Cache: shared by all server processes, so the rate limits above count across workers.
+# Redis DB 1 (Celery uses DB 0). test.py swaps in an in-memory cache.
+# https://docs.djangoproject.com/en/6.1/topics/cache/#redis
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': env("CACHE_URL", "redis://redis:6379/1"),
+    },
 }
 
 
@@ -216,7 +314,7 @@ MAILERS = {
 }
 
 
-# Celery (background jobs: video analysis)
+# Celery (background jobs: video analysis & attempt grading)
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html
 
 # Redis is the queue between Django and the worker. "redis" is the compose service name.
@@ -227,3 +325,11 @@ CELERY_TASK_IGNORE_RESULT = True
 # An analysis takes long: a worker process takes one task at a time instead of
 # reserving several, so waiting tasks can go to another free worker.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Queue for dance-attempt tasks (scoring + ultrafast recording re-encode).
+# Defaults to the standard `celery` queue so single-worker deployments keep working;
+# set CELERY_GRADING_QUEUE=grading when running a dedicated `-Q grading` worker.
+CELERY_GRADING_QUEUE = env("CELERY_GRADING_QUEUE", "celery").strip() or "celery"
+CELERY_TASK_ROUTES = {
+    'dance_attempts.tasks.analyse_attempt': {'queue': CELERY_GRADING_QUEUE},
+    'dance_attempts.tasks.normalize_attempt_recording': {'queue': CELERY_GRADING_QUEUE},
+}

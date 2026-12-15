@@ -1,0 +1,23 @@
+.auth-card {
+    background-color: var(--black) !important;
+    border: 1px solid var(--purple-3) !important;
+    border-radius: 14px !important;
+    color: var(--white) !important;
+    width: 100%;
+}
+
+.auth-card-login {
+    max-width: 420px;
+}
+
+.auth-card-register {
+    max-width: 440px;
+}
+
+.auth-link {
+    color: var(--purple-6);
+}
+
+.auth-link:hover {
+    color: #e2ccf0;
+}

@@ -8,7 +8,9 @@ AudioData = tuple[np.ndarray, tuple[float, np.ndarray]]
 
 # threshold for joint visibility
 JOINT_VISIBILITY_THRESHOLD = 0.5
-# thresholds for detecting holds, slow and fast movements
+# joints excluded from triggering keyframe selection (rigid torso / noisy ankles)
+KEYFRAME_IGNORED_JOINTS = frozenset({"r_torso", "l_torso", "r_ankle", "l_ankle"})
+# thresholds for detecting holds, slow/medium and fast movements
 STATIC_DELTA_THRESHOLD_DEG = 5.0
 SLOW_DELTA_THRESHOLD_DEG = 15.0
 FAST_DELTA_THRESHOLD_DEG = 30.0
@@ -49,7 +51,10 @@ def _select_frames(video_frames: list[Frame]) -> list[tuple[Frame, bool]]:
     for frame in video_frames[1:]:
         previous_joints = previous_selected_frame.joints
         current_joints = frame.joints
-        names = set(previous_joints) | set(current_joints)
+        all_names = set(previous_joints) & set(current_joints)
+        names = {name for name in all_names if name not in KEYFRAME_IGNORED_JOINTS}
+        if not names:
+            names = all_names
 
         max_delta = max(
             (
@@ -58,16 +63,26 @@ def _select_frames(video_frames: list[Frame]) -> list[tuple[Frame, bool]]:
                     - (previous_joints[name].angle or 0.0)
                 )
                 for name in names
+                if current_joints[name].visibility >= JOINT_VISIBILITY_THRESHOLD
+                and previous_joints[name].visibility >= JOINT_VISIBILITY_THRESHOLD
             ),
             default=0.0,
         )
-        
+
         max_velocity = max(
-            (abs(joint.angular_velocity or 0.0) for joint in current_joints.values()),
+            (
+                abs(current_joints[name].angular_velocity or 0.0)
+                for name in names
+                if current_joints[name].visibility >= JOINT_VISIBILITY_THRESHOLD
+            ),
             default=0.0,
         )
         max_acceleration = max(
-            (abs(joint.angular_acceleration or 0.0) for joint in current_joints.values()),
+            (
+                abs(current_joints[name].angular_acceleration or 0.0)
+                for name in names
+                if current_joints[name].visibility >= JOINT_VISIBILITY_THRESHOLD
+            ),
             default=0.0,
         )
         held_long_enough = (
@@ -75,8 +90,8 @@ def _select_frames(video_frames: list[Frame]) -> list[tuple[Frame, bool]]:
         )
 
         is_hold = held_long_enough and max_delta < STATIC_DELTA_THRESHOLD_DEG
-        is_slow_move = (
-            max_velocity < SLOW_VELOCITY_THRESHOLD_DEG_PER_SEC
+        is_controlled_move = (
+            max_velocity < FAST_VELOCITY_THRESHOLD_DEG_PER_SEC
             and max_delta >= SLOW_DELTA_THRESHOLD_DEG
         )
         is_fast_move = (
@@ -87,7 +102,7 @@ def _select_frames(video_frames: list[Frame]) -> list[tuple[Frame, bool]]:
             )
         )
 
-        if is_hold or is_slow_move or is_fast_move:
+        if is_hold or is_controlled_move or is_fast_move:
             selected.append((frame, is_hold))
             previous_selected_frame = frame
 
@@ -96,8 +111,9 @@ def _select_frames(video_frames: list[Frame]) -> list[tuple[Frame, bool]]:
 
     return selected
 
-def _audio_context(timestamp: float, 
-                   onset_times: np.ndarray, 
+
+def _audio_context(timestamp: float,
+                   onset_times: np.ndarray,
                    beat_times: np.ndarray) -> AudioContext:
     """
     Checks if the given timestamp is close to any onset or beat times within a tolerance.
@@ -116,6 +132,7 @@ def _audio_context(timestamp: float,
             np.any(np.abs(beat_times - timestamp) <= AUDIO_MATCH_TOLERANCE_SEC)
         ),
     )
+
 
 def encode_to_choreo(audio_data: AudioData,
                      video_frames: list[Frame]) -> list[ChoreoFrame]:
@@ -149,7 +166,7 @@ def encode_to_choreo(audio_data: AudioData,
             visibility = joint_data.visibility
             if visibility < JOINT_VISIBILITY_THRESHOLD:
                 continue
-            
+
             speed = abs(joint_data.angular_velocity or 0.0)
             if speed < SLOW_VELOCITY_THRESHOLD_DEG_PER_SEC:
                 angle_weight, kinematic_weight = STATIC_ANGLE_WEIGHT_MULTIPLIER, STATIC_KINEMATIC_WEIGHT_MULTIPLIER

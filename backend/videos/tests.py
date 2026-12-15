@@ -8,12 +8,16 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import AnalysisStatus, Video
-from .streaming import RangeNotSatisfiable, parse_range_header
-from .tasks import analyse_video
+from dance_attempts.models import DanceAttempt
+
+from .models import AnalysisStatus, Difficulty, Video, Visibility
+from core.streaming import RangeNotSatisfiable, parse_range_header
+from core.testing import make_clip
+from .tasks import normalize_video_file
 
 # Uploaded files go to a throw-away folder, removed after the test class runs.
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
@@ -40,6 +44,13 @@ def video_file(name='dance.mp4', content=b'fake video bytes'):
     return SimpleUploadedFile(name, content, content_type='video/mp4')
 
 
+def real_video_file(name='dance.mp4', **options):
+    """A real tiny video (made by ffmpeg), for tests where the file is really read."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        content = make_clip(Path(temp_dir) / name, **options).read_bytes()
+    return SimpleUploadedFile(name, content, content_type='video/mp4')
+
+
 @override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class VideoApiTests(APITestCase):
     @classmethod
@@ -49,8 +60,8 @@ class VideoApiTests(APITestCase):
 
     def setUp(self):
         User = get_user_model()
-        self.dancer = User.objects.create_user(username='dancer', password='pass')
-        self.other = User.objects.create_user(username='other', password='pass')
+        self.dancer = User.objects.create_user(username='dancer', nickname='dancer', password='pass')
+        self.other = User.objects.create_user(username='other', nickname='other', password='pass')
         self.analysed = Video.objects.create(
             owner=self.dancer, title='Salsa basic step', path_to_resource=video_file('salsa.mp4'),
             file_size=16.0, analysis_status=AnalysisStatus.DONE, json_analysis=fake_frames(seconds=10),
@@ -69,9 +80,18 @@ class VideoApiTests(APITestCase):
     def upload(self, **data):
         return self.client.post('/api/videos/', data, format='multipart')
 
+    def others_public_video(self):
+        """A published video of the other user, with a real file (for stream / analysis)."""
+        return Video.objects.create(
+            owner=self.other, title='Public tango', path_to_resource=video_file('public.mp4'), file_size=16.0,
+            analysis_status=AnalysisStatus.DONE, json_analysis=fake_frames(seconds=1),
+            difficulty=Difficulty.BEGINNER, visibility=Visibility.PUBLIC, published_at=timezone.now(),
+        )
+
     def test_requires_login(self):
         self.client.force_authenticate(None)
-        self.assertEqual(self.client.get('/api/videos/').status_code, status.HTTP_403_FORBIDDEN)
+        # 401, not DRF's default 403: accounts.authentication.SessionAuthentication (D7.5).
+        self.assertEqual(self.client.get('/api/videos/').status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_put_not_allowed(self):
         response = self.client.put(self.url(self.analysed), {'title': 'X'})
@@ -79,16 +99,78 @@ class VideoApiTests(APITestCase):
 
     # ==== LIST / RETRIEVE
 
+    def listed_ids(self, **params):
+        response = self.client.get('/api/videos/', params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        return [video['id'] for video in response.data['results']]
+
     def test_list_only_own_videos_newest_first(self):
-        response = self.client.get('/api/videos/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual([video['id'] for video in response.data], [self.pending.pk, self.analysed.pk])
+        # Another user's public video is in the library, but never in "my uploads".
+        self.others_public_video()
+        self.assertEqual(self.listed_ids(), [self.pending.pk, self.analysed.pk])
+
+    def test_list_is_paginated(self):
+        response = self.client.get('/api/videos/', {'limit': 1})
+        self.assertEqual(set(response.data), {'count', 'next', 'previous', 'results'})
+        self.assertEqual(response.data['count'], 2)
+        self.assertEqual([video['id'] for video in response.data['results']], [self.pending.pk])
+        self.assertIsNone(response.data['previous'])
+
+        second_page = self.client.get(response.data['next'])
+        self.assertEqual([video['id'] for video in second_page.data['results']], [self.analysed.pk])
+        self.assertIsNone(second_page.data['next'])
+
+    def test_list_limit_is_capped_at_100(self):
+        Video.objects.bulk_create([
+            Video(owner=self.dancer, title=f'Bulk {number}', path_to_resource='videos/dummy.mp4', file_size=1.0)
+            for number in range(105)
+        ])
+        self.assertEqual(len(self.listed_ids()), 20)
+        self.assertEqual(len(self.listed_ids(limit=5000)), 100)
+
+    def test_list_filters(self):
+        published = Video.objects.create(
+            owner=self.dancer, title='Kizomba', path_to_resource=video_file('kizomba.mp4'), file_size=16.0,
+            song_title='Suavemente', analysis_status=AnalysisStatus.DONE, difficulty=Difficulty.ADVANCED,
+            visibility=Visibility.PUBLIC, published_at=timezone.now(),
+        )
+        self.assertEqual(self.listed_ids(analysis_status='pending'), [self.pending.pk])
+        self.assertEqual(self.listed_ids(analysis_status='done'), [published.pk, self.analysed.pk])
+        self.assertEqual(self.listed_ids(visibility='public'), [published.pk])
+        self.assertEqual(self.listed_ids(visibility='private'), [self.pending.pk, self.analysed.pk])
+        self.assertEqual(self.listed_ids(difficulty='advanced'), [published.pk])
+        self.assertEqual(self.listed_ids(search='suave'), [published.pk])
+        self.assertEqual(self.listed_ids(search='SALSA'), [self.analysed.pk])
+        self.assertEqual(self.listed_ids(author='DANCER'), [published.pk, self.pending.pk, self.analysed.pk])
+        self.assertEqual(self.listed_ids(author='other'), [])       # filters never show someone else's videos
+        self.assertEqual(self.listed_ids(visibility='public', analysis_status='pending'), [])
+
+    def test_list_ordering(self):
+        Video.objects.filter(pk=self.analysed.pk).update(likes_count=3)
+        DanceAttempt.objects.create(user=self.other, reference_video=self.analysed, reference_title='Salsa')
+        self.assertEqual(self.listed_ids(ordering='likes'), [self.analysed.pk, self.pending.pk])
+        self.assertEqual(self.listed_ids(ordering='played'), [self.analysed.pk, self.pending.pk])
+        self.assertEqual(self.listed_ids(ordering='newest'), [self.pending.pk, self.analysed.pk])
+
+    def test_list_bad_params_are_400(self):
+        for field, value in [('analysis_status', 'finished'), ('visibility', 'hidden'),
+                             ('difficulty', 'foo'), ('ordering', 'x')]:
+            with self.subTest(field=field):
+                response = self.client.get('/api/videos/', {field: value})
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(list(response.data), [field])
 
     def test_list_fields(self):
         response = self.client.get('/api/videos/')
         self.assertEqual(
-            set(response.data[0]),
-            {'id', 'title', 'description', 'file_size', 'analysis_status', 'created_at'},
+            set(response.data['results'][0]),
+            {
+                'id', 'title', 'description',
+                'song_author', 'song_title', 'difficulty',
+                'file_size', 'duration_seconds', 'thumbnail_url', 'analysis_status', 'analysis_error_code',
+                'visibility', 'published_at', 'likes_count',
+                'created_at', 'updated_at',
+            },
         )
 
     def test_retrieve_own(self):
@@ -116,7 +198,7 @@ class VideoApiTests(APITestCase):
         self.assertEqual(video.owner, self.dancer)
         self.assertEqual(video.file_size, len(b'fake video bytes'))
         self.assertEqual(video.analysis_status, AnalysisStatus.PENDING)
-        self.assertTrue(video.path_to_resource.name.startswith(f'videos/user_{self.dancer.pk}/'))
+        self.assertTrue(video.path_to_resource.name.startswith('videos/raw/'))
         self.assertTrue(Path(settings.MEDIA_ROOT, video.path_to_resource.name).is_file())
 
     def test_upload_queues_analysis_after_commit(self):
@@ -150,7 +232,7 @@ class VideoApiTests(APITestCase):
 
     def test_upload_rejects_too_large_file(self):
         # Shrink the limit to 4 bytes instead of building a 500 MB file.
-        with mock.patch('videos.serializers.MAX_VIDEO_SIZE_BYTES', 4):
+        with mock.patch('core.validators.MAX_VIDEO_SIZE_BYTES', 4):
             response = self.upload(title='Too big', file=video_file(content=b'12345'))
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('file', response.data)
@@ -197,26 +279,27 @@ class VideoApiTests(APITestCase):
         self.analysed.refresh_from_db()
         self.assertEqual(self.analysed.analysis_status, AnalysisStatus.DONE)
 
-    def test_replace_file_resets_and_reruns_analysis(self):
-        old_path = Path(settings.MEDIA_ROOT, self.analysed.path_to_resource.name)
-        with mock.patch('videos.services.start_analysis') as start_analysis:
-            with self.captureOnCommitCallbacks(execute=True):
-                response = self.client.patch(
-                    self.url(self.analysed), {'file': video_file('new.webm', b'new bytes!')}, format='multipart',
-                )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertNotIn('file', response.data)  # write-only
-        self.assertEqual(response.data['analysis_status'], 'pending')
+    # Disabled: the file can no longer be replaced via PATCH (it is 400 now). Kept in case that changes.
+    # def test_replace_file_resets_and_reruns_analysis(self):
+    #     old_path = Path(settings.MEDIA_ROOT, self.analysed.path_to_resource.name)
+    #     with mock.patch('videos.services.start_analysis') as start_analysis:
+    #         with self.captureOnCommitCallbacks(execute=True):
+    #             response = self.client.patch(
+    #                 self.url(self.analysed), {'file': video_file('new.webm', b'new bytes!')}, format='multipart',
+    #             )
+    #     self.assertEqual(response.status_code, status.HTTP_200_OK)
+    #     self.assertNotIn('file', response.data)  # write-only
+    #     self.assertEqual(response.data['analysis_status'], 'pending')
+    #
+    #     self.analysed.refresh_from_db()
+    #     self.assertEqual(self.analysed.file_size, len(b'new bytes!'))
+    #     self.assertIsNone(self.analysed.json_analysis)
+    #     self.assertTrue(self.analysed.path_to_resource.name.endswith('.webm'))
+    #     self.assertTrue(Path(settings.MEDIA_ROOT, self.analysed.path_to_resource.name).is_file())
+    #     self.assertFalse(old_path.exists())
+    #     start_analysis.assert_called_once_with(video=self.analysed)
 
-        self.analysed.refresh_from_db()
-        self.assertEqual(self.analysed.file_size, len(b'new bytes!'))
-        self.assertIsNone(self.analysed.json_analysis)
-        self.assertTrue(self.analysed.path_to_resource.name.endswith('.webm'))
-        self.assertTrue(Path(settings.MEDIA_ROOT, self.analysed.path_to_resource.name).is_file())
-        self.assertFalse(old_path.exists())
-        start_analysis.assert_called_once_with(video=self.analysed)
-
-    def test_replace_file_rejects_non_video(self):
+    def test_patch_with_file_is_400(self):
         response = self.client.patch(
             self.url(self.analysed),
             {'file': SimpleUploadedFile('notes.txt', b'hello', content_type='text/plain')},
@@ -317,11 +400,56 @@ class VideoApiTests(APITestCase):
         response = self.client.get(self.url(self.others_video, 'stream/'))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_stream_other_users_public_video(self):
+        response, body = self.stream(self.others_public_video())
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(body, b'fake video bytes')
+
+    def test_stream_public_video_of_inactive_owner_is_404(self):
+        video = self.others_public_video()
+        self.other.is_active = False
+        self.other.save()
+        self.assertEqual(self.client.get(self.url(video, 'stream/')).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_stream_public_video_without_login(self):
+        # A visitor can watch a public video (D7.6), Range included...
+        public = self.others_public_video()
+        self.client.force_authenticate(None)
+
+        response, body = self.stream(public)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(body, b'fake video bytes')
+        response, body = self.stream(public, headers={'Range': 'bytes=0-3'})
+        self.assertEqual(response.status_code, status.HTTP_206_PARTIAL_CONTENT)
+        self.assertEqual(body, b'fake')
+
+    def test_stream_private_video_without_login_is_404(self):
+        # ...but nothing else: a private video is 404 (the same answer as "no such id").
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.url(self.analysed, 'stream/')).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get('/api/videos/999999/stream/').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_stream_is_the_only_video_route_open_without_login(self):
+        public = self.others_public_video()
+        self.client.force_authenticate(None)
+        for suffix in ['', 'analysis/', 'reanalyze/']:
+            with self.subTest(suffix=suffix):
+                response = self.client.get(self.url(public, suffix))
+                self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_other_users_public_video_is_still_not_mine_to_manage(self):
+        # Only stream and analysis are open to others; /api/videos/{id}/ itself stays "my uploads".
+        video = self.others_public_video()
+        self.assertEqual(self.client.get(self.url(video)).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.patch(self.url(video), {'title': 'X'}).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.delete(self.url(video)).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(self.url(video, 'thumbnail/')).status_code, status.HTTP_404_NOT_FOUND)
+
     # ==== OTHER ACTIONS
 
-    def test_thumbnail_not_implemented(self):
+    def test_thumbnail_route_is_gone(self):
         response = self.client.get(self.url(self.analysed, 'thumbnail/'))
-        self.assertEqual(response.status_code, status.HTTP_501_NOT_IMPLEMENTED)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     # ==== ANALYSIS
 
@@ -338,6 +466,12 @@ class VideoApiTests(APITestCase):
         response = self.client.get(self.url(self.others_video, 'analysis/'))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_analysis_other_users_public_video(self):
+        video = self.others_public_video()
+        response = self.client.get(self.url(video, 'analysis/'))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), video.json_analysis)
+
     def test_analysis_cannot_be_started_by_hand(self):
         response = self.client.post(self.url(self.analysed, 'analysis/'))
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
@@ -353,15 +487,15 @@ class AnalyseVideoTaskTests(TestCase):
         shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
 
     def setUp(self):
-        self.dancer = get_user_model().objects.create_user(username='dancer', password='pass')
+        self.dancer = get_user_model().objects.create_user(username='dancer', nickname='dancer', password='pass')
         self.video = Video.objects.create(
-            owner=self.dancer, title='Salsa', path_to_resource=video_file(), file_size=16.0,
+            owner=self.dancer, title='Salsa', path_to_resource=real_video_file(), file_size=16.0, is_normalized=True,
         )
 
     def test_success_saves_json_and_done(self):
         frames = fake_frames(seconds=1)
         with mock.patch('videos.tasks.run_analysis', return_value=frames) as run_analysis:
-            analyse_video(self.video.pk)
+            normalize_video_file.apply(args=[self.video.pk])
         run_analysis.assert_called_once_with(self.video.path_to_resource.path)
         self.video.refresh_from_db()
         self.assertEqual(self.video.analysis_status, AnalysisStatus.DONE)
@@ -375,7 +509,7 @@ class AnalyseVideoTaskTests(TestCase):
             return []
 
         with mock.patch('videos.tasks.run_analysis', side_effect=record_status):
-            analyse_video(self.video.pk)
+            normalize_video_file.apply(args=[self.video.pk])
         # Asserted here, not inside record_status: the task catches every exception from
         # run_analysis, so a failing assert in there would only mark the video 'failed'.
         self.assertEqual(statuses_seen, [AnalysisStatus.PROCESSING])
@@ -383,42 +517,23 @@ class AnalyseVideoTaskTests(TestCase):
     def test_error_marks_failed(self):
         with mock.patch('videos.tasks.run_analysis', side_effect=RuntimeError('boom')):
             with self.assertLogs('videos.tasks', level='ERROR'):
-                analyse_video(self.video.pk)
+                normalize_video_file.apply(args=[self.video.pk])
         self.video.refresh_from_db()
         self.assertEqual(self.video.analysis_status, AnalysisStatus.FAILED)
         self.assertIsNone(self.video.json_analysis)
 
-    def test_not_connected_yet_marks_failed(self):
-        with self.assertLogs('videos.tasks', level='ERROR'):
-            analyse_video(self.video.pk)
-        self.video.refresh_from_db()
-        self.assertEqual(self.video.analysis_status, AnalysisStatus.FAILED)
-
-    def test_result_dropped_if_file_replaced_meanwhile(self):
-        def replace_file(file_path):
-            # What a PATCH with a new file does while the worker is busy.
-            Video.objects.filter(pk=self.video.pk).update(
-                path_to_resource='videos/new.mp4', analysis_status=AnalysisStatus.PENDING,
-            )
-            return fake_frames(seconds=1)
-
-        with mock.patch('videos.tasks.run_analysis', side_effect=replace_file):
-            analyse_video(self.video.pk)
-        self.video.refresh_from_db()
-        self.assertEqual(self.video.analysis_status, AnalysisStatus.PENDING)
-        self.assertIsNone(self.video.json_analysis)
 
     def test_deleted_video_is_skipped(self):
         with mock.patch('videos.tasks.run_analysis') as run_analysis:
-            analyse_video(999999)
+            normalize_video_file.apply(args=[999999])
         run_analysis.assert_not_called()
 
     def test_upload_runs_the_task(self):
-        """Whole chain: POST -> on_commit -> start_analysis -> analyse_video.delay (eager) -> done."""
+        """Whole chain: POST -> on_commit -> start_analysis -> normalize_video_file.delay (eager) -> done."""
         self.client.force_login(self.dancer)
         with mock.patch('videos.tasks.run_analysis', return_value=fake_frames(seconds=1)):
             with self.captureOnCommitCallbacks(execute=True):
-                response = self.client.post('/api/videos/', {'title': 'New', 'file': video_file()})
+                response = self.client.post('/api/videos/', {'title': 'New', 'file': real_video_file()})
         video = Video.objects.get(pk=response.json()['id'])
         self.assertEqual(video.analysis_status, AnalysisStatus.DONE)
 

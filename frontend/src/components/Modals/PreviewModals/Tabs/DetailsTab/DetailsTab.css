@@ -1,0 +1,58 @@
+.details-tab {
+    color: var(--white);
+    font-size: 1rem;
+    line-height: 1.45;
+}
+
+.details-avatar {
+    width: 34px;
+    height: 34px;
+    object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.details-author {
+    color: var(--yellow-3);
+    font-size: 1.05rem;
+}
+
+.details-by-you-badge {
+    background-color: var(--your-video-badge-color);
+    color: var(--white);
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 8px;
+    line-height: 1.2;
+}
+
+.details-private-badge {
+    background-color: var(--visibility-badge-color);
+    color: var(--white);
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 8px;
+    line-height: 1.2;
+}
+
+.details-label {
+    color: var(--white);
+    font-weight: 700;
+}
+
+.details-value {
+    color: var(--white);
+    font-weight: 400;
+}
+
+.details-description {
+    color: var(--white);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    white-space: pre-line;
+}
+
+.ratio-9x16 {
+    --bs-aspect-ratio: 177.77%;
+}

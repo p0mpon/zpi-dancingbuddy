@@ -1,0 +1,144 @@
+  # Production stack for the EC2 server. Differences from docker-compose.yml (dev):
+#   - only port 80 is open (nginx); Django, Postgres and Redis are reachable only inside Docker
+#   - the code is baked into the images (no ./backend mount), so changes need a rebuild
+#   - uvicorn instead of Django's dev server, settings from .env.prod, files in S3
+#   - every service restarts by itself, also after the server reboots
+#
+# First deploy, on the server, from the repository folder:
+#   cp .env.prod.example .env.prod          # then fill in the secrets (see the file)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml exec dancing-buddy-backend python manage.py createsuperuser
+# The backend runs `migrate` and `collectstatic` itself on every start.
+#
+# Later deploys:
+#   git pull
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Logs:  docker compose -f docker-compose.prod.yml logs -f dancing-buddy-backend
+
+# Own project name, so this stack never mixes with the dev containers and volumes.
+name: dancingbuddy-prod
+
+# Docker keeps container logs forever by default; cap them so they can't fill the 24 GiB disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    env_file: ./.env.prod
+    # Postgres uses shared memory for sorting and parallel queries; Docker's default is 64 MB.
+    shm_size: 256mb
+    volumes:
+      # Named volume: the data survives rebuilds and `down` (only `down -v` deletes it).
+      # Postgres 18+ images keep data under /var/lib/postgresql/<version>/.
+      - postgres_data:/var/lib/postgresql
+    # No ports: only the other containers connect to it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  dancing-buddy-backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./.env.prod
+    # migrate: apply new database changes; collectstatic: upload changed admin CSS/JS to S3.
+    # uvicorn: the production server for zpi_app/asgi.py; 2 processes for the 2 vCPUs.
+    command: >
+      sh -c "python manage.py migrate --noinput
+      && python manage.py collectstatic --noinput
+      && uvicorn zpi_app.asgi:application --host 0.0.0.0 --port 8000 --workers 2"
+    environment:
+      # Dance attempt tasks go to the `grading` queue, where celery-grading-worker takes them.
+      # Set here (not in .env.prod) because this file is what runs that worker.
+      CELERY_GRADING_QUEUE: grading
+    # No ports: nginx forwards /api/ and /admin/ to it inside Docker.
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *logging
+
+  # Reference video analysis & normalization (default `celery` queue).
+  # concurrency=1: MediaPipe and ffmpeg are heavy; one job at a time fits in 4 GiB RAM.
+  celery-worker:
+    build: ./backend
+    restart: unless-stopped
+    command: celery -A zpi_app worker --loglevel=info -Q celery --concurrency=1
+    env_file: ./.env.prod
+    environment:
+      CELERY_GRADING_QUEUE: grading
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *logging
+
+  # Dance attempt grading and recording re-encoding (`grading` queue), so a long reference
+  # analysis doesn't hold up scores. Also one job at a time: with the worker above that is
+  # at most two heavy jobs together.
+  celery-grading-worker:
+    build: ./backend
+    restart: unless-stopped
+    command: celery -A zpi_app worker --loglevel=info -Q grading --concurrency=1
+    env_file: ./.env.prod
+    environment:
+      CELERY_GRADING_QUEUE: grading
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging: *logging
+
+  # nginx with the React build; the only container reachable from the internet.
+  dancing-buddy-frontend:
+    build:
+      context: ./frontend
+      args:
+        # Empty: the frontend calls /api/ on the address it was loaded from (nginx forwards it).
+        REACT_APP_API_URL: ""
+    restart: unless-stopped
+    volumes:
+      # The prod config (forwards /api/ and /admin/ to Django) replaces the dev one.
+      - ./frontend/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - dancing-buddy-backend
+    logging: *logging
+
+  caddy:
+    image: caddy:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

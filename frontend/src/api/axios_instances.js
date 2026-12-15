@@ -1,21 +1,36 @@
 import axios from "axios";
+import {API_ENDPOINTS} from "./endpoints";
 
-
-export const defaultApi = axios.create({
+export const api = axios.create({
     baseURL: `${process.env.REACT_APP_API_URL}/api/`,
     withCredentials: true,
+    withXSRFToken: true,
     timeout: 5000,
     xsrfCookieName: 'csrftoken',
     xsrfHeaderName: 'X-CSRFToken',
-    auth: {
-        username: process.env.REACT_APP_USERNAME,
-        password: process.env.REACT_APP_PASSWORD
+    paramsSerializer: {
+        indexes: null
     }
 });
 
-export const authApi = axios.create({
-    baseURL: `${process.env.REACT_APP_API_URL}/api-auth/`,
-    withCredentials: true,
-    xsrfCookieName: 'csrftoken',
-    xsrfHeaderName: 'X-CSRFToken',
-});
+api.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+        const originalRequest = error.config;
+        console.log(originalRequest);
+
+        if (error.response?.status === 401) {
+            const ignoredEndpoints = originalRequest.url.includes(API_ENDPOINTS.login) ||
+                originalRequest.url.includes(API_ENDPOINTS.register) ||
+                originalRequest.url.includes(API_ENDPOINTS.csrf) ||
+                originalRequest.url.includes(API_ENDPOINTS.current_user)||
+                originalRequest.url.includes(API_ENDPOINTS.logout);
+
+            if (!ignoredEndpoints) {
+                window.location.replace('/login');
+            }
+        }
+
+        return Promise.reject(error);
+    }
+);

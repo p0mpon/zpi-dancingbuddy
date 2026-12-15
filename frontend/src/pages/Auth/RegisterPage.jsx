@@ -1,50 +1,104 @@
-import React, { useState } from 'react';
-import { Container, Card, Form, Button, Alert } from 'react-bootstrap';
+import React, {useState} from 'react';
+import {Alert, Button, Card, Container, Form, Spinner} from 'react-bootstrap';
 import {Link, useNavigate} from 'react-router-dom';
 import {useAuth} from "../../context/AuthContext";
+import "./Auth.css";
 
 export default function RegisterPage() {
-
     const [formData, setFormData] = useState({
         username: '',
-        email: '',
+        nickname: '',
         password: '',
         confirmPassword: ''
     });
     const [error, setError] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
 
     const {register} = useAuth();
     const navigate = useNavigate();
 
     const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        setFormData({...formData, [e.target.name]: e.target.value});
+    };
+
+    const validateForm = () => {
+        const {username, nickname, password, confirmPassword} = formData;
+
+        if (!username || !nickname || !password || !confirmPassword) {
+            return 'Please fill in all fields.';
+        }
+
+        const usernameRegex = /^[a-zA-Z0-9~!@#$^*{}|:?`_\-\[\];',.\/]{6,32}$/;
+        if (!usernameRegex.test(username)) {
+            return 'Username must be 6-32 characters long and contain only allowed letters, numbers, or special characters.';
+        }
+
+        const nicknameRegex = /^[a-zA-Z0-9._]{3,32}$/;
+        if (!nicknameRegex.test(nickname)) {
+            return 'Nickname must be 3-32 characters long and contain only letters, numbers, dots (.), or underscores (_).';
+        }
+
+        if (password.length < 8 || password.length > 128) {
+            return 'Password must be between 8 and 128 characters.';
+        }
+
+        const passwordFullyNumeric = /^\d+$/;
+        if (passwordFullyNumeric.test(password)) {
+            return 'Password cannot be fully numeric.';
+        }
+
+        if (!/(?=.*[A-Z])/.test(password)) return 'Password must contain at least one uppercase letter.';
+        if (!/(?=.*[a-z])/.test(password)) return 'Password must contain at least one lowercase letter.';
+        if (!/(?=.*\d)/.test(password)) return 'Password must contain at least one number.';
+        if (!/(?=.*[~!@#$^*{}|:?`\-\=\[\];',.\/])/.test(password)) {
+            return 'Password must contain at least one special character.';
+        }
+
+        if (password !== confirmPassword) {
+            return 'Passwords do not match.';
+        }
+
+        return null;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setError('');
 
-        const { username, email, password, confirmPassword } = formData;
-
-        if (!username || !email || !password || !confirmPassword) {
-            setError('Please fill in all fields.');
+        const validationError = validateForm();
+        if (validationError) {
+            setError(validationError);
             return;
         }
 
-        if (password !== confirmPassword) {
-            setError('Passwords do not match.');
-        }
+        setError('');
+        setIsLoading(true);
+
         try {
-            await register({ email, password });
+            const userData = {
+                nickname: formData.nickname,
+                username: formData.username,
+                password: formData.password
+            };
+            
+            await register(userData);
             navigate('/');
         } catch (err) {
-            setError("Login invalid");
+            if (err.response?.status === 400) {
+                setError(err.response.data.detail || "Invalid data provided (your username or nickname might be taken!).");
+            } else if (err.response?.status === 500) {
+                setError("Server is down. Please try again later.");
+            } else {
+                console.error(err);
+                setError("Registration failed.");
+            }
+        } finally {
+            setIsLoading(false);
         }
     };
 
     return (
         <Container className="d-flex align-items-center justify-content-center py-5">
-            <Card bg="black" text="light" className="border-secondary shadow p-3" style={{ maxWidth: '440px', width: '100%' }}>
+            <Card text="light" className="auth-card auth-card-register shadow p-3">
                 <Card.Body>
                     <div className="text-center mb-4">
                         <h3 className="fw-bold">Create Account</h3>
@@ -53,62 +107,61 @@ export default function RegisterPage() {
                     {error && <Alert variant="danger" className="py-2 small">{error}</Alert>}
 
                     <Form onSubmit={handleSubmit}>
-                        <Form.Group className="mb-3" controlId="regusername">
-                            <Form.Label className="text-muted-light small" column>Username</Form.Label>
+                        <Form.Group className="mb-3" controlId="regUsername">
+                            <Form.Label className="text-light small fw-semibold">Username</Form.Label>
                             <Form.Control
                                 type="text"
                                 name="username"
-                                placeholder="Alex_Dev"
                                 value={formData.username}
                                 onChange={handleChange}
-                                className="bg-dark text-light border-secondary"
+                                className="app-input"
                             />
                         </Form.Group>
 
-                        <Form.Group className="mb-3" controlId="regEmail">
-                            <Form.Label className="text-muted-light small" column>Email Address</Form.Label>
+                        <Form.Group className="mb-3" controlId="regNickname">
+                            <Form.Label className="text-light small fw-semibold">Nickname</Form.Label>
                             <Form.Control
-                                type="email"
-                                name="email"
-                                placeholder="name@example.com"
-                                value={formData.email}
+                                type="text"
+                                name="nickname"
+                                value={formData.nickname}
                                 onChange={handleChange}
-                                className="bg-dark text-light border-secondary"
+                                className="app-input"
                             />
                         </Form.Group>
 
                         <Form.Group className="mb-3" controlId="regPassword">
-                            <Form.Label className="text-muted-light small" column>Password</Form.Label>
+                            <Form.Label className="text-light small fw-semibold">Password</Form.Label>
                             <Form.Control
                                 type="password"
                                 name="password"
                                 placeholder="••••••••"
                                 value={formData.password}
                                 onChange={handleChange}
-                                className="bg-dark text-light border-secondary"
+                                className="app-input"
                             />
                         </Form.Group>
 
                         <Form.Group className="mb-4" controlId="regConfirmPassword">
-                            <Form.Label className="text-muted-light small" column>Confirm Password</Form.Label>
+                            <Form.Label className="text-light small fw-semibold">Confirm Password</Form.Label>
                             <Form.Control
                                 type="password"
                                 name="confirmPassword"
                                 placeholder="••••••••"
                                 value={formData.confirmPassword}
                                 onChange={handleChange}
-                                className="bg-dark text-light border-secondary"
+                                className="app-input"
                             />
                         </Form.Group>
 
-                        <Button variant="primary" type="submit" className="w-100 fw-bold py-2 mb-3">
-                            Create Account
+                        <Button type="submit" className="app-btn-primary w-100 fw-bold py-2 mb-3"
+                                disabled={isLoading}>
+                            {isLoading ? <Spinner size="sm" animation="border"/> : 'Create Account'}
                         </Button>
                     </Form>
 
-                    <div className="text-center text-muted-light small">
+                    <div className="text-center text-light opacity-75 small">
                         Already have an account?{' '}
-                        <Link to="/login" className="text-primary text-decoration-none fw-semibold">
+                        <Link to="/login" className="auth-link text-decoration-none fw-semibold">
                             Sign In
                         </Link>
                     </div>

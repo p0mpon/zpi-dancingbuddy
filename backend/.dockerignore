@@ -4,3 +4,8 @@ db.sqlite3
 .env
 .git
 .venv/
+.env.*
+# Local uploads and generated files: prod keeps files in S3, and dev mounts ./backend anyway.
+media/
+test_media/
+staticfiles/

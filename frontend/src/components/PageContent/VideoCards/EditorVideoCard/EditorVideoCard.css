@@ -1,0 +1,70 @@
+.editor-action-col {
+    width: 160px;
+    align-self: stretch;
+}
+
+.editor-action-tooltip-wrap {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+}
+
+.editor-action-tooltip-wrap .editor-action-btn {
+    width: 100% !important;
+    height: 100% !important;
+    flex: 1 1 auto;
+}
+
+.editor-action-btn {
+    box-sizing: border-box;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(18, 18, 20, 0.88) !important;
+    border-width: 3px !important;
+    border-style: solid !important;
+    border-radius: 16px !important;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    text-decoration: none !important;
+    padding: 8px 14px !important;
+    transition: background-color 0.15s ease, filter 0.15s ease, transform 0.15s ease;
+}
+
+.editor-action-btn:hover:not(:disabled) {
+    background-color: rgba(30, 30, 34, 0.95) !important;
+    filter: brightness(1.08);
+}
+
+.editor-action-btn:active:not(:disabled) {
+    transform: scale(0.99);
+}
+
+.editor-action-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: auto !important;
+}
+
+.editor-action-btn--publish {
+    color: var(--green-light) !important;
+    border-color: var(--green-light) !important;
+    background-color: var(--black) !important;
+}
+
+.editor-action-btn--edit {
+    color: var(--yellow-2) !important;
+    border-color: var(--yellow-2) !important;
+    background-color: var(--black) !important;
+}
+
+.editor-action-btn--delete {
+    color: var(--red) !important;
+    border-color: var(--red) !important;
+    background-color: var(--black) !important;
+}

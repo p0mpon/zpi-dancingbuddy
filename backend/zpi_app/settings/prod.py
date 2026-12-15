@@ -21,8 +21,11 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 # X-Forwarded-Proto so Django knows the original request was HTTPS.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
+# Secure cookies are only sent over HTTPS. While the site runs on plain http (no domain or
+# certificate yet), set DJANGO_SECURE_COOKIES=false, or the browser never sends the login
+# and CSRF cookies back and nobody stays logged in. Switch it back on together with HTTPS.
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)
+CSRF_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)
 # Start small; raise to a year (31536000) once HTTPS is confirmed working,
 # because browsers cache this and refuse plain HTTP until it expires.
 SECURE_HSTS_SECONDS = int(env("DJANGO_SECURE_HSTS_SECONDS", "3600"))

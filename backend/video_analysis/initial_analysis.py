@@ -7,14 +7,24 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from scipy.signal import savgol_filter
 from video_analysis.video_frame_model import Frame, Joint
+from video_analysis.validation import (
+    MIN_VALID_FRAME_RATIO,
+    VideoValidationError,
+    validate_frame,
+    validate_video,
+)
 
 JOINT_CONFIG = {
     'r_elbow': (12, 14, 16),
     'l_elbow': (11, 13, 15),
     'r_shoulder': (24, 12, 14),
     'l_shoulder': (23, 11, 13),
+    'r_shoulder_horiz': (11, 12, 14),
+    'l_shoulder_horiz': (12, 11, 13),
     'r_hip': (12, 24, 26),
     'l_hip': (11, 23, 25),
+    'r_hip_horiz': (23, 24, 26),
+    'l_hip_horiz': (24, 23, 25),
     'r_knee': (24, 26, 28),
     'l_knee': (23, 25, 27),
     'r_ankle': (26, 28, 32),
@@ -22,6 +32,9 @@ JOINT_CONFIG = {
     'r_torso': (11, 12, 24),
     'l_torso': (12, 11, 23)
 }
+
+LANDMARK_COUNT = 33
+LANDMARK_VALUES = 4
 
 
 def calculate_3d_angle(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
@@ -175,6 +188,7 @@ def analyze_dance_video(
     raw_world_coords = []
     raw_vis_coords = []
     frame_timestamps = []
+    valid_frame_count = 0
 
     with vision.PoseLandmarker.create_from_options(options) as landmarker:
         current_target_frame = 0
@@ -209,18 +223,24 @@ def analyze_dance_video(
             pose_result = landmarker.detect_for_video(mp_image, timestamp_ms)
             timestamp = round(current_target_frame * dt, 4)
 
+            pose_landmarks = pose_result.pose_landmarks[0] if pose_result.pose_landmarks else None
+            landmark_visibilities = (
+                [lm.visibility for lm in pose_landmarks] if pose_landmarks else None
+            )
+            valid_frame_count += validate_frame(landmark_visibilities)
+
             # Store coordinates in highly structured format: shape (33, 4) -> (x, y, z, visibility)
-            if pose_result.pose_world_landmarks and pose_result.pose_landmarks:
+            if pose_result.pose_world_landmarks and pose_landmarks:
                 wl = np.array([[lm.x, lm.y, lm.z, lm.visibility] for lm in pose_result.pose_world_landmarks[0]])
-                vl = np.array([[lm.x, lm.y, lm.z, lm.visibility] for lm in pose_result.pose_landmarks[0]])
+                vl = np.array([[lm.x, lm.y, lm.z, lm.visibility] for lm in pose_landmarks])
             else:
                 # To prevent massive spikes in smoothing, inherit previous frame if MediaPipe loses tracking
                 if len(raw_world_coords) > 0:
                     wl = raw_world_coords[-1].copy()
                     vl = raw_vis_coords[-1].copy()
                 else:
-                    wl = np.zeros((33, 4))
-                    vl = np.zeros((33, 4))
+                    wl = np.zeros((LANDMARK_COUNT, LANDMARK_VALUES))
+                    vl = np.zeros((LANDMARK_COUNT, LANDMARK_VALUES))
 
             raw_world_coords.append(wl)
             raw_vis_coords.append(vl)
@@ -234,6 +254,15 @@ def analyze_dance_video(
                 progress_callback(current_target_frame, total_target_frames, progress_pct)
 
     capture.release()
+
+    processed_frame_count = len(frame_timestamps)
+    if not validate_video(valid_frame_count, processed_frame_count):
+        if processed_frame_count == 0:
+            raise VideoValidationError("Video validation failed: no frames were processed.")
+        raise VideoValidationError(
+            f"Video validation failed: {valid_frame_count}/{processed_frame_count} "
+            f"sampled frames were valid; at least {MIN_VALID_FRAME_RATIO:.0%} are required."
+        )
 
     # Apply smoothing
     world_arr = smooth_coordinates(np.array(raw_world_coords))
