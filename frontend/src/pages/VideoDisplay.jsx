@@ -33,7 +33,7 @@ export default function VideoDisplay() {
                         src={currentVideo.file}
                         controls
                         autoPlay
-                        poster={currentVideo.thumbnail_url}
+                        poster={currentVideo.thumbnail}
                         className="w-100 h-100 object-fit-contain"
                     >
                         Your browser does not support the video tag.
