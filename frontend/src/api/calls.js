@@ -144,10 +144,6 @@ export async function getUser(nickname) {
 }
 
 export async function getDanceAttemptsForVideo(videoId, nextUrl) {
-    if(!videoId && !nextUrl) {
-        console.error("You must provide a videoId for video");
-        throw "You must provide a videoId for video";
-    }
     try {
         if (nextUrl) {
             const response = await api.get(nextUrl)
@@ -156,8 +152,7 @@ export async function getDanceAttemptsForVideo(videoId, nextUrl) {
         const params = {};
 
         params.limit = DANCE_ATTEMPT_PAGE_LIMIT;
-        params.video_id = videoId;
-        const response = await api.get(API_ENDPOINTS.video_dance_attempts, {params})
+        const response = await api.get(API_ENDPOINTS.video_dance_attempts(videoId), {params})
         return response.data;
     } catch (e) {
         console.error(e);
