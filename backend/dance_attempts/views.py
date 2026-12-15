@@ -79,8 +79,7 @@ class DanceAttemptViewSet(
                 user=request.user,
                 reference_video_id=input_serializer.validated_data['reference_video_id'],
                 recording=input_serializer.validated_data['recording'],
-                mediapipe_data=input_serializer.validated_data.get('mediapipe_data'),
-                is_mirrored=input_serializer.validated_data.get('is_mirrored', False),
+                mediapipe_data=input_serializer.validated_data.get('mediapipe_data')
             )
         except services.VideoNotReadyError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
