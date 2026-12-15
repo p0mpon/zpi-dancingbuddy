@@ -27,7 +27,7 @@ api.interceptors.response.use(
                 originalRequest.url.includes(API_ENDPOINTS.logout);
 
             if (!ignoredEndpoints) {
-                window.location.replace('/login');
+                window.location.href = '/login';
             }
         }
 

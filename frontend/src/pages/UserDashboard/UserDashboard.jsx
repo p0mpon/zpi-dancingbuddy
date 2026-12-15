@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
-import {Alert, Button, Col, Form, Modal, Row} from "react-bootstrap";
+import {Alert, Button, Col, Form, Image, Modal, Row} from "react-bootstrap";
 import {Check2, Clipboard, ExclamationTriangleFill, TrashFill} from "react-bootstrap-icons";
 import {useAuth} from "../../context/AuthContext";
 import {
@@ -12,7 +12,8 @@ import {
 } from "../../api/calls.js";
 import VideoList from "../../components/PageContent/VideoList";
 import './UserDashboard.css'
-import UserAvatar from "../../components/PageContent/UserAvatar";
+
+const DEFAULT_AVATAR = "/default-avatar.png";
 
 function extractAxiosError(err, fallback) {
     const data = err?.response?.data;
@@ -77,7 +78,7 @@ export default function UserDashboard() {
         }
     }, [user]);
 
-    const currentAvatarSrc = avatarPreview || user?.avatar_url || user?.avatar || null;
+    const currentAvatarSrc = avatarPreview || user?.avatar_url || user?.avatar || DEFAULT_AVATAR;
 
     const handleAvatarChange = (e) => {
         const file = e.target.files?.[0];
@@ -271,10 +272,16 @@ export default function UserDashboard() {
             <div className="ud-container p-4 mb-4 shadow-sm">
                 <Row className="align-items-center g-4">
                     <Col xs="auto">
-                        <UserAvatar
-                            avatarUrl={currentAvatarSrc}
-                            size={92}
-                        />
+                        <div
+                            className="rounded-circle overflow-hidden d-flex align-items-center justify-content-center ud-avatar-ring"
+                            style={{width: "92px", height: "92px"}}
+                        >
+                            <Image
+                                src={currentAvatarSrc}
+                                alt={user.nickname}
+                                style={{width: "100%", height: "100%", objectFit: "cover"}}
+                            />
+                        </div>
                     </Col>
 
                     <Col xs={12} sm="auto" className="me-sm-5">
@@ -339,12 +346,12 @@ export default function UserDashboard() {
                     {activeTab === "account_settings" && (
                         <div className="pt-1 text-white">
                             {profileState.error && (
-                                <Alert className="py-2 small ud-bg-danger text-white">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {profileState.error}
                                 </Alert>
                             )}
                             {profileState.success && (
-                                <Alert className="py-2 small ud-bg-success text-white">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {profileState.success}
                                 </Alert>
                             )}
@@ -369,9 +376,11 @@ export default function UserDashboard() {
                                         Avatar
                                     </Form.Label>
                                     <div className="d-flex align-items-center gap-3">
-                                        <UserAvatar
-                                            avatarUrl={currentAvatarSrc}
-                                            size={44}
+                                        <Image
+                                            src={currentAvatarSrc}
+                                            roundedCircle
+                                            className="ud-avatar-sm"
+                                            style={{width: "44px", height: "44px", objectFit: "cover"}}
                                         />
                                         <input
                                             ref={fileInputRef}
@@ -436,12 +445,12 @@ export default function UserDashboard() {
                             {/* Change Username Section */}
                             <h5 className="fw-semibold mb-3 text-white">Change username</h5>
                             {usernameState.error && (
-                                <Alert className="py-2 small ud-bg-danger text-white">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {usernameState.error}
                                 </Alert>
                             )}
                             {usernameState.success && (
-                                <Alert className="py-2 small ud-bg-success text-white">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {usernameState.success}
                                 </Alert>
                             )}
@@ -492,12 +501,12 @@ export default function UserDashboard() {
                             {/* Change Password Section */}
                             <h5 className="fw-semibold mb-3 text-white">Change password</h5>
                             {passwordState.error && (
-                                <Alert className="py-2 small ud-bg-danger text-white">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {passwordState.error}
                                 </Alert>
                             )}
                             {passwordState.success && (
-                                <Alert className="py-2 small ud-bg-success text-white">
+                                <Alert variant="success" className="py-2 small text-white">
                                     {passwordState.success}
                                 </Alert>
                             )}
@@ -566,7 +575,7 @@ export default function UserDashboard() {
                             </p>
 
                             {recoveryState.error && (
-                                <Alert className="py-2 small ud-bg-danger text-white">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {recoveryState.error}
                                 </Alert>
                             )}
@@ -666,7 +675,7 @@ export default function UserDashboard() {
                                 This cannot be undone and will delete all associated videos, likes, and dance attempts.
                             </p>
                             {deleteState.error && (
-                                <Alert className="py-2 small ud-bg-danger text-white">
+                                <Alert variant="danger" className="py-2 small text-white">
                                     {deleteState.error}
                                 </Alert>
                             )}

@@ -1,20 +1,18 @@
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {getAllDanceAttemptsForVideo, getDanceAttemptsForVideo, reanalyzeDanceAttempt,} from "../api/calls";
 import {VIDEO_LIST_CONFIGS} from "../config/video_list_config";
-import {useAuth} from "./AuthContext";
 
 const VideoContext = createContext(null);
 const ATTEMPTS_POLL_INTERVAL_MS = 2000;
 
-export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onCloseModal, children}) => {
-    const {user} = useAuth();
+export const VideoProvider = ({ mode, videoId, onVideoUpdated, onVideoDelete, onCloseModal, children }) => {
     const [currentVideo, setCurrentVideo] = useState(null);
 
     const [attempts, setAttempts] = useState([]);
     const [nextAttemptsUrl, setNextAttemptsUrl] = useState(null);
     const [loadingAttempts, setLoadingAttempts] = useState(true);
     const [reanalyzingAll, setReanalyzingAll] = useState(false);
-    const [reanalyzeProgress, setReanalyzeProgress] = useState({completed: 0, total: 0});
+    const [reanalyzeProgress, setReanalyzeProgress] = useState({ completed: 0, total: 0 });
     const [reanalyzeError, setReanalyzeError] = useState(null);
 
     const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
@@ -36,27 +34,18 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
         let isMounted = true;
 
         getFullVideo(videoId)
-            .then(video => {
-                if (isMounted) setCurrentVideo(video);
-            })
+            .then(video => { if (isMounted) setCurrentVideo(video); })
             .catch(err => console.error("Failed to fetch video:", err));
 
-        return () => {
-            isMounted = false;
-        };
+        return () => { isMounted = false; };
     }, [videoId]);
 
     useEffect(() => {
-        if (!videoId || !user?.username) {
-            setAttempts([]);
-            setNextAttemptsUrl(null);
-            setLoadingAttempts(false);
-            return;
-        }
+        if (!videoId) return;
         let isMounted = true;
         setLoadingAttempts(true);
         setReanalyzingAll(false);
-        setReanalyzeProgress({completed: 0, total: 0});
+        setReanalyzeProgress({ completed: 0, total: 0 });
         setReanalyzeError(null);
 
         getDanceAttemptsForVideo(videoId)
@@ -66,17 +55,11 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
                     setNextAttemptsUrl(data.next);
                 }
             })
-            .catch(() => {
-                if (isMounted) setAttempts([]);
-            })
-            .finally(() => {
-                if (isMounted) setLoadingAttempts(false);
-            });
+            .catch(() => { if (isMounted) setAttempts([]); })
+            .finally(() => { if (isMounted) setLoadingAttempts(false); });
 
-        return () => {
-            isMounted = false;
-        };
-    }, [videoId, getDanceAttemptsForVideo, user?.username]);
+        return () => { isMounted = false; };
+    }, [videoId, getDanceAttemptsForVideo]);
 
     const refreshVideo = useCallback(async (refreshedVideoId) => {
         const idToFetch = refreshedVideoId ?? currentVideo?.id;
@@ -92,8 +75,8 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
         }
     }, [currentVideo?.id, getFullVideo, onVideoUpdated]);
 
-    const refreshAttempts = useCallback(async ({loadAll = false} = {}) => {
-        if (!videoId || !user?.username) return [];
+    const refreshAttempts = useCallback(async ({ loadAll = false } = {}) => {
+        if (!videoId) return [];
 
         try {
             if (loadAll) {
@@ -133,10 +116,10 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
             console.error("Failed to refresh attempts:", err);
             return [];
         }
-    }, [videoId, user?.username]);
+    }, [videoId]);
 
     const fetchNextAttemptsPage = useCallback(() => {
-        if (!nextAttemptsUrl || !videoId || !user?.username) return Promise.resolve();
+        if (!nextAttemptsUrl || !videoId) return Promise.resolve();
 
         return getDanceAttemptsForVideo(videoId, nextAttemptsUrl)
             .then(data => {
@@ -144,7 +127,7 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
                 setNextAttemptsUrl(data.next);
             })
             .catch(console.error);
-    }, [videoId, nextAttemptsUrl, user?.username]);
+    }, [videoId, nextAttemptsUrl]);
 
     const updateVideoState = useCallback((updaterOrVideo) => {
         setCurrentVideo((prev) => {
@@ -168,7 +151,7 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
 
         setReanalyzingAll(true);
         setReanalyzeError(null);
-        setReanalyzeProgress({completed: 0, total: 0});
+        setReanalyzeProgress({ completed: 0, total: 0 });
 
         try {
             const allAttempts = await getAllDanceAttemptsForVideo(videoId);
@@ -178,7 +161,7 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
                 return;
             }
 
-            setReanalyzeProgress({completed: 0, total: allAttempts.length});
+            setReanalyzeProgress({ completed: 0, total: allAttempts.length });
 
             const updatedAttempts = [];
             let failedCount = 0;
@@ -194,7 +177,7 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
                 }
 
                 if (videoIdRef.current !== videoId) return;
-                setReanalyzeProgress({completed: i + 1, total: allAttempts.length});
+                setReanalyzeProgress({ completed: i + 1, total: allAttempts.length });
             }
 
             setAttempts(updatedAttempts);
