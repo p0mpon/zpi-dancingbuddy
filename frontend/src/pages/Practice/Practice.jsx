@@ -4,7 +4,6 @@ import {useLocation, useNavigate, useParams} from "react-router-dom";
 import CameraRecorder from '../../components/CameraHandlers/CameraRecorder';
 import {getDanceAttemptStatus, getVideoAnalysis, postDanceAttempt} from "../../api/calls";
 import {
-    applyScoreCurve,
     compareLiveFrames,
     computeLiveActivityGate,
     getTimestampWeight,
@@ -20,8 +19,6 @@ const LIVE_BUFFER_RETENTION_SEC = 1.5;
 const LIVE_OFFSET_MIN_SEC = -0.30;
 const LIVE_OFFSET_MAX_SEC = 0.40;
 const LIVE_OFFSET_EMA_ALPHA = 0.2;
-const LIVE_OFFSET_MIN_CONFIDENCE = 0.45;
-const LIVE_MATCHED_PAIRS_RETENTION_SEC = 5.0;
 
 function SegmentedRingLoader({label}) {
     return (
@@ -51,8 +48,6 @@ export default function Practice() {
     const nextChoreoIndexRef = useRef(0);
     const estimatedOffsetRef = useRef(0.0);
     const matchedPairsRef = useRef([]);
-    const lastMatchedTimestampRef = useRef(-Infinity);
-    const lastAlignedDelayRef = useRef(null);
 
     // Accumulators for averaging scores & UI throttling
     const intervalScoreSumRef = useRef(0);
@@ -172,8 +167,6 @@ export default function Practice() {
         nextChoreoIndexRef.current = 0;
         estimatedOffsetRef.current = 0.0;
         matchedPairsRef.current = [];
-        lastMatchedTimestampRef.current = -Infinity;
-        lastAlignedDelayRef.current = null;
 
         intervalScoreSumRef.current = 0;
         intervalWeightSumRef.current = 0;
@@ -324,67 +317,38 @@ export default function Practice() {
                     const framesInWindow = liveFrameBufferRef.current.filter(
                         f => Math.abs(f.timestamp - targetTime) <= windowRadius
                     );
-                    const monotonicFrames = framesInWindow.filter(
-                        f => f.timestamp >= lastMatchedTimestampRef.current
-                    );
-                    const candidateFrames = monotonicFrames.length > 0 ? monotonicFrames : framesInWindow;
 
-                    let bestSelectionObjective = -Infinity;
                     let bestWeightedScore = -Infinity;
                     let bestBreakdown = null;
                     let bestFrame = null;
                     let bestDelay = 0;
-                    let bestAlignedDelay = 0;
 
-                    for (const userFrame of candidateFrames) {
+                    for (const userFrame of framesInWindow) {
                         const result = compareLiveFrames(choreoFrame, userFrame);
                         const delay = userFrame.timestamp - choreoFrame.timestamp_sec;
-                        const alignedDelay = delay - estimatedOffset;
-                        const weightedScore = result.score * getTimestampWeight(alignedDelay);
+                        const weightedScore = result.score * getTimestampWeight(delay - estimatedOffset);
 
-                        let jumpPenalty = 0;
-                        if (lastAlignedDelayRef.current !== null) {
-                            const delayJump = Math.abs(alignedDelay - lastAlignedDelayRef.current);
-                            const excessJump = Math.max(0, delayJump - LIVE_THRESHOLDS.DELAY_JUMP_GRACE_SEC);
-                            jumpPenalty = excessJump * LIVE_THRESHOLDS.DELAY_JUMP_PENALTY_PER_SEC;
-                        }
-                        const selectionObjective = weightedScore - jumpPenalty;
-
-                        if (selectionObjective > bestSelectionObjective) {
-                            bestSelectionObjective = selectionObjective;
+                        if (weightedScore > bestWeightedScore) {
                             bestWeightedScore = weightedScore;
                             bestBreakdown = result.breakdown;
                             bestFrame = userFrame;
                             bestDelay = delay;
-                            bestAlignedDelay = alignedDelay;
                         }
                     }
 
                     if (bestFrame) {
-                        lastMatchedTimestampRef.current = bestFrame.timestamp;
-                        lastAlignedDelayRef.current = bestAlignedDelay;
-
                         matchedPairsRef.current.push({
                             baseFrame: choreoFrame,
                             userFrame: bestFrame,
                         });
-                        const minRetainedTime = choreoFrame.timestamp_sec - LIVE_MATCHED_PAIRS_RETENTION_SEC;
-                        while (
-                            matchedPairsRef.current.length > 0 &&
-                            matchedPairsRef.current[0].baseFrame.timestamp_sec < minRetainedTime
-                        ) {
-                            matchedPairsRef.current.shift();
-                        }
 
-                        if (bestWeightedScore >= LIVE_OFFSET_MIN_CONFIDENCE) {
-                            const clampedDelay = Math.max(
-                                LIVE_OFFSET_MIN_SEC,
-                                Math.min(LIVE_OFFSET_MAX_SEC, bestDelay)
-                            );
-                            estimatedOffsetRef.current =
-                                (1 - LIVE_OFFSET_EMA_ALPHA) * estimatedOffsetRef.current +
-                                LIVE_OFFSET_EMA_ALPHA * clampedDelay;
-                        }
+                        const clampedDelay = Math.max(
+                            LIVE_OFFSET_MIN_SEC,
+                            Math.min(LIVE_OFFSET_MAX_SEC, bestDelay)
+                        );
+                        estimatedOffsetRef.current =
+                            (1 - LIVE_OFFSET_EMA_ALPHA) * estimatedOffsetRef.current +
+                            LIVE_OFFSET_EMA_ALPHA * clampedDelay;
 
                         const frameWeight = choreoFrame.frame_weight > 0 ? choreoFrame.frame_weight : 1.0;
                         intervalScoreSumRef.current += bestWeightedScore * frameWeight;
@@ -402,7 +366,7 @@ export default function Practice() {
                             if (!feedbackCooldownRef.current && intervalWeightSumRef.current > 0) {
                                 const rawAverage = intervalScoreSumRef.current / intervalWeightSumRef.current;
                                 const activityGate = computeLiveActivityGate(matchedPairsRef.current);
-                                const averageScore = applyScoreCurve(rawAverage * activityGate);
+                                const averageScore = rawAverage * activityGate;
 
                                 let newFeedback = "";
 
