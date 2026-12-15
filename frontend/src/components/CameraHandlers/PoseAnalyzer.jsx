@@ -364,15 +364,5 @@ export default function usePoseAnalyzer(videoRef, onRecordingComplete, onAnalyze
         onRecordingCompleteRef.current?.(payload);
     }, []);
 
-    const cancelRecording = useCallback(() => {
-        recordingRef.current = false;
-        rawPayloadRef.current = [];
-        lastValidWorldLandmarksRef.current = null;
-        lastValidImageLandmarksRef.current = null;
-        previousLiveFrameRef.current = null;
-        recordingStartTimeRef.current = null;
-        previousFrameTimeRef.current = null;
-    }, []);
-
-    return { isReady, error, startPreview, stopPreview, startRecording, stopRecording, cancelRecording };
+    return { isReady, error, startPreview, stopPreview, startRecording, stopRecording };
 }

@@ -87,15 +87,11 @@ export default function VideoList({mode}) {
 
         if (hash.startsWith("#preview-")) {
             const videoId = Number(hash.replace("#preview-", ""));
-            if (Number.isInteger(videoId)) {
-                const match = videos.find((v) => String(v.id) === String(videoId)) || null;
-                setSelectedVideo((prev) => {
-                    if (match) return prev?.id === match.id && prev?.title ? prev : match;
-                    return prev?.id === videoId ? prev : { id: videoId };
-                });
-            } else {
-                setSelectedVideo(null);
-            }
+            const match = Number.isInteger(videoId)
+                ? videos.find((v) => String(v.id) === String(videoId)) || null
+                : null;
+
+            setSelectedVideo((prev) => (prev?.id === match?.id ? prev : match));
             setEditingVideo(null);
         } else if (hash.startsWith("#edit-")) {
             const videoId = Number(hash.replace("#edit-", ""));
@@ -157,10 +153,10 @@ export default function VideoList({mode}) {
 
     const switchToVideo = () => {
         if (!selectedVideo) return;
-        const videoInList = videos.find((v) => String(v.id) === String(selectedVideo.id));
-        const videoState = videoInList || (selectedVideo.title ? selectedVideo : null);
         navigate("/video/" + selectedVideo.id, {
-            state: videoState ? { currentVideo: videoState } : undefined,
+            state: {
+                currentVideo: selectedVideo,
+            },
         });
         setSelectedVideo(null);
     };
