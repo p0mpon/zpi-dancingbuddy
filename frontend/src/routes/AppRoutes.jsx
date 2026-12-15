@@ -26,7 +26,9 @@ export default function AppRoutes() {
             </Route>
             
             <Route element={<LearningLayout/>}>
-                <Route path="/video/:id" element={<Practice/>}/>
+                <Route element={<LoginRequiredRoute/>}>
+                    <Route path="/video/:id" element={<Practice/>}/>
+                </Route>
             </Route>
 
             <Route element={<AuthLayout/>}>
