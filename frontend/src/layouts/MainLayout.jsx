@@ -1,8 +1,8 @@
-import {Outlet} from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import {Container} from "react-bootstrap";
-import TopBar from "../components/PageContent/TopBar/TopBar";
+import TopBar from "../components/PageContent/TopBar";
 import {useState} from "react";
-import {VideoUploadModal} from "../components/Modals/VideoUpdateModals/VideoUploadModal";
+import {VideoUploadModal} from "../components/Modals/VideoUploadModal";
 
 export default function MainLayout({showSearch}) {
     const [showUpload, setShowUpload] = useState(false);
@@ -12,7 +12,7 @@ export default function MainLayout({showSearch}) {
             showSearch={showSearch}
             onOpenUpload={() => setShowUpload(true)}
             />
-            <main className="main-content top-bar">
+            <main className="main-content">
                 <Container className="py-4">
                     <Outlet />
                 </Container>

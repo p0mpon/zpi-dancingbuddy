@@ -1,8 +1,7 @@
 import React, {useState} from 'react';
-import {Alert, Button, Card, Container, Form, Spinner} from 'react-bootstrap';
+import {Container, Card, Form, Button, Alert, Spinner} from 'react-bootstrap';
 import {Link, useNavigate} from 'react-router-dom';
 import {useAuth} from "../../context/AuthContext";
-import "./Auth.css";
 
 export default function RegisterPage() {
     const [formData, setFormData] = useState({
@@ -98,7 +97,8 @@ export default function RegisterPage() {
 
     return (
         <Container className="d-flex align-items-center justify-content-center py-5">
-            <Card text="light" className="auth-card auth-card-register shadow p-3">
+            <Card bg="black" text="light" className="border-secondary shadow p-3"
+                  style={{maxWidth: '440px', width: '100%'}}>
                 <Card.Body>
                     <div className="text-center mb-4">
                         <h3 className="fw-bold">Create Account</h3>
@@ -108,60 +108,60 @@ export default function RegisterPage() {
 
                     <Form onSubmit={handleSubmit}>
                         <Form.Group className="mb-3" controlId="regUsername">
-                            <Form.Label className="text-light small fw-semibold">Username</Form.Label>
+                            <Form.Label className="text-muted small">Username</Form.Label>
                             <Form.Control
                                 type="text"
                                 name="username"
                                 value={formData.username}
                                 onChange={handleChange}
-                                className="app-input"
+                                className="bg-dark text-light border-secondary"
                             />
                         </Form.Group>
 
                         <Form.Group className="mb-3" controlId="regNickname">
-                            <Form.Label className="text-light small fw-semibold">Nickname</Form.Label>
+                            <Form.Label className="text-muted small">Nickname</Form.Label>
                             <Form.Control
                                 type="text"
                                 name="nickname"
                                 value={formData.nickname}
                                 onChange={handleChange}
-                                className="app-input"
+                                className="bg-dark text-light border-secondary"
                             />
                         </Form.Group>
 
                         <Form.Group className="mb-3" controlId="regPassword">
-                            <Form.Label className="text-light small fw-semibold">Password</Form.Label>
+                            <Form.Label className="text-muted small">Password</Form.Label>
                             <Form.Control
                                 type="password"
                                 name="password"
                                 placeholder="••••••••"
                                 value={formData.password}
                                 onChange={handleChange}
-                                className="app-input"
+                                className="bg-dark text-light border-secondary"
                             />
                         </Form.Group>
 
                         <Form.Group className="mb-4" controlId="regConfirmPassword">
-                            <Form.Label className="text-light small fw-semibold">Confirm Password</Form.Label>
+                            <Form.Label className="text-muted small">Confirm Password</Form.Label>
                             <Form.Control
                                 type="password"
                                 name="confirmPassword"
                                 placeholder="••••••••"
                                 value={formData.confirmPassword}
                                 onChange={handleChange}
-                                className="app-input"
+                                className="bg-dark text-light border-secondary"
                             />
                         </Form.Group>
 
-                        <Button type="submit" className="app-btn-primary w-100 fw-bold py-2 mb-3"
+                        <Button variant="primary" type="submit" className="w-100 fw-bold py-2 mb-3"
                                 disabled={isLoading}>
                             {isLoading ? <Spinner size="sm" animation="border"/> : 'Create Account'}
                         </Button>
                     </Form>
 
-                    <div className="text-center text-light-emphasis small">
+                    <div className="text-center text-muted small">
                         Already have an account?{' '}
-                        <Link to="/login" className="auth-link text-decoration-none fw-semibold">
+                        <Link to="/login" className="text-primary text-decoration-none fw-semibold">
                             Sign In
                         </Link>
                     </div>

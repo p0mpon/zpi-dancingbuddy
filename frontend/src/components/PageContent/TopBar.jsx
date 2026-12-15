@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Navbar, Nav, Form, InputGroup, Button } from "react-bootstrap";
 import { Search, Upload } from "react-bootstrap-icons";
-import UserMenu from "../UserMenu/UserMenu";
+import UserMenu from "./UserMenu";
 import { Link } from "react-router-dom";
-import { ReactComponent as AppLogo } from "../../../assets/ob-logo.svg";
-import useVideoListParams from "../../../hooks/useVideoListParams";
-import './TopBar.css'
+import { ReactComponent as AppLogo } from "../../assets/ob-logo.svg";
+import useVideoListParams from "../../hooks/useVideoListParams";
 
 export default function TopBar({ showSearch, onOpenUpload }) {
     const { query, setQuery } = useVideoListParams();
@@ -26,7 +25,7 @@ export default function TopBar({ showSearch, onOpenUpload }) {
     }, [inputValue, query, setQuery]);
 
     return (
-        <Navbar expand="md" sticky="top"
+        <Navbar bg="dark" variant="dark" expand="md" sticky="top"
                 className="border-bottom border-secondary px-3 px-lg-4 py-2">
             <Link to="/" className="text-decoration-none">
                 <Navbar.Brand
@@ -49,14 +48,15 @@ export default function TopBar({ showSearch, onOpenUpload }) {
                             setQuery(inputValue);
                         }}
                     >
-                        <InputGroup className="gradient-search">
+                        <InputGroup>
                             <Form.Control
                                 type="search"
                                 placeholder="Search videos"
                                 value={inputValue}
                                 onChange={(e) => setInputValue(e.target.value)}
+                                className="bg-dark text-light border-secondary"
                             />
-                            <Button type="submit" className="gradient-search-btn">
+                            <Button variant="outline-secondary" className="border-secondary text-light">
                                 <Search/>
                             </Button>
                         </InputGroup>

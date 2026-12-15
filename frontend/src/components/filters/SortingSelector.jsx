@@ -1,6 +1,5 @@
-import {SORTING_OPTIONS} from "../../../config/filters";
-import useVideoQueryParams from "../../../hooks/useVideoListParams";
-import './SortingSelector.css'
+import {SORTING_OPTIONS} from "../../config/filters";
+import useVideoQueryParams from "../../hooks/useVideoListParams";
 
 export default function SortingSelector({}){
     const { sort, setSort } = useVideoQueryParams();
@@ -9,7 +8,7 @@ export default function SortingSelector({}){
         <div
             role="radiogroup"
             aria-label="Sort videos"
-            className="d-flex flex-wrap align-items-center gap-2"
+            className="d-flex flex-wrap align-items-center gap-2 ms-auto"
         >
             {SORTING_OPTIONS.map((opt) => {
                 const isSelected = sort === opt.key;
@@ -20,10 +19,10 @@ export default function SortingSelector({}){
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setSort(opt.key)}
-                        className={`sort-pill ${
+                        className={`btn btn-sm rounded-pill px-3 ${
                             isSelected
-                                ? "sort-pill--active"
-                                : "sort-pill--inactive"
+                                ? "btn-primary fw-semibold"
+                                : "btn-outline-secondary text-light"
                         }`}
                     >
                         {opt.value}
