@@ -39,7 +39,6 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
-!.env.prod.example
 
 # --- IDE / OS ---
 .idea/

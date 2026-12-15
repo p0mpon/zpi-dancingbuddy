@@ -1,5 +1,0 @@
-# The image installs its own packages (npm ci) and makes its own build.
-node_modules/
-build/
-.env
-.env.*
