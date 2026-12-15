@@ -18,7 +18,7 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
     const [reanalyzeError, setReanalyzeError] = useState(null);
 
     const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
-    const {getVideoDetails, getFullVideo} = config;
+    const {getVideoDetails} = config;
 
     const attemptsRef = useRef(attempts);
     const videoIdRef = useRef(videoId);
@@ -34,17 +34,18 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
     useEffect(() => {
         if (!videoId) return;
         let isMounted = true;
+        setCurrentVideo(null);
 
-        getFullVideo(videoId)
+        getVideoDetails(videoId)
             .then(video => {
                 if (isMounted) setCurrentVideo(video);
             })
-            .catch(err => console.error("Failed to fetch video:", err));
+            .catch(err => console.error("Failed to fetch video details:", err));
 
         return () => {
             isMounted = false;
         };
-    }, [videoId]);
+    }, [videoId, getVideoDetails]);
 
     useEffect(() => {
         if (!videoId || !user?.username) {
@@ -83,14 +84,14 @@ export const VideoProvider = ({mode, videoId, onVideoUpdated, onVideoDelete, onC
         if (!idToFetch) return null;
 
         try {
-            const video = await getFullVideo(idToFetch);
+            const video = await getVideoDetails(idToFetch);
             setCurrentVideo(video);
             onVideoUpdated?.(video);
             return video;
         } catch (err) {
-            console.error("Failed to fetch video:", err);
+            console.error("Failed to fetch video details:", err);
         }
-    }, [currentVideo?.id, getFullVideo, onVideoUpdated]);
+    }, [currentVideo?.id, getVideoDetails, onVideoUpdated]);
 
     const refreshAttempts = useCallback(async ({loadAll = false} = {}) => {
         if (!videoId || !user?.username) return [];

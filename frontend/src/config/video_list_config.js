@@ -1,9 +1,7 @@
 import {
     getAllVideos,
-    getFullLibraryVideo,
     getLibraryVideoDetails,
     getLikedVideos,
-    getMyFullVideo,
     getMyVideoDetails,
     getMyVideos,
 } from "../api/calls";
@@ -22,7 +20,6 @@ export const VIDEO_LIST_CONFIGS = {
         title: "All Videos",
         fetchFunction: getAllVideos,
         getVideoDetails: (id) => getLibraryVideoDetails(id),
-        getFullVideo: (id) => getFullLibraryVideo(id),
         VideoCard: ClassicVideoCard,
         filters: ['difficulty'],
         previewTabs: GENERAL_PREVIEW_TABS,
@@ -32,7 +29,6 @@ export const VIDEO_LIST_CONFIGS = {
         title: "Liked Videos",
         fetchFunction: getLikedVideos,
         getVideoDetails: (id) => getLibraryVideoDetails(id),
-        getFullVideo: (id) => getFullLibraryVideo(id),
         VideoCard: ClassicVideoCard,
         filters: ['difficulty'],
         previewTabs: GENERAL_PREVIEW_TABS,
@@ -42,7 +38,6 @@ export const VIDEO_LIST_CONFIGS = {
         title: "Previously Played Videos",
         fetchFunction: getLikedVideos,
         getVideoDetails: (id) => getLibraryVideoDetails(id),
-        getFullVideo: (id) => getFullLibraryVideo(id),
         VideoCard: ClassicVideoCard,
         filters: ['difficulty'],
         previewTabs: GENERAL_PREVIEW_TABS,
@@ -52,7 +47,6 @@ export const VIDEO_LIST_CONFIGS = {
         title: "Your Videos",
         fetchFunction: getMyVideos,
         getVideoDetails: (id) => getMyVideoDetails(id),
-        getFullVideo: (id) => getMyFullVideo(id),
         VideoCard: EditorVideoCard,
         filters: ['difficulty', 'analysis_status', 'visibility'],
         previewTabs: [

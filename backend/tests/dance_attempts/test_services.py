@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from dance_attempts.models import DanceAttempt
 from dance_attempts.services import (
-    AttemptNotFailedError,
     VideoNotReadyError,
     create_attempt,
     delete_attempt,
@@ -78,10 +77,10 @@ class DanceAttemptServiceTests(TestCase):
         self.assertTrue(attempt.recording.name.startswith('dance_attempt/raw/'))
         # AND the recording file should exist
         self.assertTrue(os.path.exists(attempt.recording.path))
-        # AND scoring and normalization of the recording should both be queued
-        self.assertEqual(len(callbacks), 2)
+        # AND only scoring should be queued (it queues the normalization itself, see tasks.analyse_attempt)
+        self.assertEqual(len(callbacks), 1)
         start_analysis.assert_called_once_with(attempt=attempt)
-        start_normalization.assert_called_once_with(attempt=attempt)
+        start_normalization.assert_not_called()
 
     def test_create_attempt_rejects_another_users_private_video(self):
         # GIVEN another user and a private video owned by the first user
@@ -241,23 +240,26 @@ class DanceAttemptServiceTests(TestCase):
         self.assertEqual(len(callbacks), 1)
         start_analysis.assert_called_once_with(attempt=attempt)
 
-    def test_reanalyze_attempt_rejects_non_failed_attempt(self):
-        # GIVEN an attempt that is not failed
+    def test_reanalyze_attempt_accepts_scored_attempt(self):
+        # GIVEN an attempt that is not failed but already scored
         attempt = DanceAttempt.objects.create(
             user=self.user,
             reference_video=self.public_video,
             reference_title=self.public_video.title,
-            status=AnalysisStatus.PENDING,
+            status=AnalysisStatus.DONE,
+            score=80,
         )
 
-        # WHEN we try to reanalyze it
-        # THEN the service rejects the request
-        with self.assertRaises(AttemptNotFailedError):
-            reanalyze_attempt(attempt=attempt)
+        # WHEN we reanalyze it (allowed for any status since DAN-223)
+        with patch('dance_attempts.services.start_attempt_analysis') as start_analysis:
+            with self.captureOnCommitCallbacks(execute=True):
+                reanalyze_attempt(attempt=attempt)
 
-        # AND the attempt's status remains unchanged
+        # THEN the old score is cleared and analysis is queued
         attempt.refresh_from_db()
         self.assertEqual(attempt.status, AnalysisStatus.PENDING)
+        self.assertIsNone(attempt.score)
+        start_analysis.assert_called_once_with(attempt=attempt)
 
     def test_get_attempts_for_user_with_score_diffs_returns_all_attempts(self):
         # GIVEN a user with multiple DanceAttempts for different videos, each with scores

@@ -3,6 +3,10 @@ import math
 from full_analysis.choreo_data_model import ChoreoFrame, JointData, ScoredFrame
 from video_analysis.video_frame_model import Frame
 
+# @TODO: scoring is too generous on timing. Full credit within +-0.15 s of each keyframe, a +-0.30 s
+#  search window around it, and a global offset search of -0.30..+0.40 s stack up: doing the move a
+#  quarter of a 2 s period (0.5 s) out of sync still scores 98/100. Consider tightening
+#  TIMESTAMP_TOLERANCE_THRESHOLD / TIMESTAMP_WINDOW_THRESHOLD (DAN-171, see backend/tests/COVERAGE.md).
 # Timing thresholds (relative to the estimated global latency offset)
 TIMESTAMP_WINDOW_THRESHOLD = 0.30       # seconds residual search window on each side
 TIMESTAMP_TOLERANCE_THRESHOLD = 0.15    # seconds full-credit grace window
@@ -22,6 +26,10 @@ OFFSET_SEARCH_MAX_KEYFRAMES = 40
 HIP_HEIGHT_GRACE_THRESHOLD = 0.05
 HIP_HEIGHT_TOLERANCE_THRESHOLD = 0.18
 
+# @TODO: scoring is too generous on pose. With grace 10-13 deg per joint, the coherence bonus and the
+#  S-curve on top, an error of 15-20 deg on EVERY joint still scores 100/100 (25 deg -> 97, 30 -> 73,
+#  40 -> 13). Consider smaller grace / sigma values or a steeper top of the score curve, so a clearly
+#  imperfect attempt can't get a perfect score (DAN-171, measured in tests/full_analysis/test_comparator.py).
 # Flat-top super-Gaussian angle similarity:
 #   1.0 for diff <= grace, then exp(-((diff - grace) / sigma) ** p), 0.0 at >= cutoff.
 # Absorbs natural webcam/body-proportion variance on good attempts while keeping a steep
@@ -659,6 +667,14 @@ def _evaluate_alignment(
         prev_non_empty_k = k
 
     # Backtrack optimal monotonic alignment
+    # @TODO: known issue: the per-keyframe delay_sec is not precise. Every user frame within the
+    #  timestamp tolerance scores the same, ties are broken towards the earliest frame, so even a
+    #  perfect copy reports delays drifting from 0 to -0.15 s, and the global offset is coarse
+    #  (0.4 s late is found as +0.25 s). The score page (frontend Score.jsx) shows "Too late / Too early /
+    #  On time" from delay_sec with the same 0.15 s threshold, so those labels are not reliable. Also,
+    #  delay_sec is measured AFTER removing the global offset: a user who is always 0.4 s late sees
+    #  "On time!" everywhere. Prefer the frame closest to the expected time on ties, and decide whether
+    #  the global offset should be shown to the user as well (DAN-171).
     chosen_positions: list[int | None] = [None] * len(base_choreo)
     if prev_non_empty_k is not None:
         last_dp = dp_tables[prev_non_empty_k]

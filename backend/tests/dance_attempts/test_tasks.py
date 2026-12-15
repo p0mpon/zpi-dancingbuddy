@@ -29,10 +29,10 @@ class AnalyseAttemptTaskTests(TestCase):
             json_analysis={'some': 'data'}
         )
 
-    @patch('dance_attempts.tasks.run_score_analysis')
+    @patch('dance_attempts.tasks._run_score_analysis_with_offset')
     def test_analyse_attempt_success(self, mock_run_score_analysis):
         # GIVEN the run_score_analysis function returns a valid score and details
-        mock_run_score_analysis.return_value = ([{'score': 0.95}], 95)
+        mock_run_score_analysis.return_value = ([{'score': 0.95}], 95, 0.0)     # details, score, trim offset
 
         # WHEN the Celery worker runs the task
         analyse_attempt(self.attempt.pk)
@@ -44,12 +44,14 @@ class AnalyseAttemptTaskTests(TestCase):
         self.assertEqual(self.attempt.score_details, [{'score': 0.95}])
         
         # AND verify the method was called correctly with the attempt's data
+        # (no recording to normalize, so the stored trim offset 0.0 is reused)
         mock_run_score_analysis.assert_called_once_with(
             {'reference': 'data'},
             {'some': 'data'},
+            fixed_trim_offset=0.0,
         )
 
-    @patch('dance_attempts.tasks.run_score_analysis')
+    @patch('dance_attempts.tasks._run_score_analysis_with_offset')
     def test_analyse_attempt_handles_failure(self, mock_run_score_analysis):
         # GIVEN the run_score_analysis function crashes for some reason
         mock_run_score_analysis.side_effect = Exception("Crashed!")
@@ -66,7 +68,7 @@ class AnalyseAttemptTaskTests(TestCase):
         # AND correct error message should be logged
         self.assertIn("Analysis of attempt", captured_logs.output[0])
 
-    @patch('dance_attempts.tasks.run_score_analysis')
+    @patch('dance_attempts.tasks._run_score_analysis_with_offset')
     def test_analyse_attempt_aborts_if_deleted(self, mock_run_score_analysis):
         # GIVEN the attempt is deleted from the database before the worker starts
         attempt_id = self.attempt.pk

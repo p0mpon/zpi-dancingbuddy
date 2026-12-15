@@ -87,6 +87,32 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+.preview-video-element {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.preview-video-element.is-ready {
+    opacity: 1;
+}
+
+.preview-video-loader {
+    z-index: 2;
+    background-color: #121014;
+}
+
+.preview-video-spinner {
+    width: 2rem;
+    height: 2rem;
+    color: var(--yellow-3, #e8be25);
+}
+
+.preview-video-loader-text {
+    color: rgba(240, 238, 244, 0.78);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
 .preview-like-btn {
     color: rgba(235, 232, 240, 0.85);
     transition: transform 0.15s ease, color 0.15s ease;

@@ -45,7 +45,7 @@ is removed.
 **Problem:** the number of parallel analyses per worker container is fixed in the compose
 command. Changing it means editing a file in git, and dev and prod can't use different values.
 The right number isn't known yet either: it depends on how much CPU and RAM one real analysis
-uses, and the analysis isn't connected yet (`run_analysis` in `videos/tasks.py` is a TODO).
+uses.
 
 **Fix:** read it from the environment in settings, like `POSTGRES_POOL_MAX_SIZE`:
 
@@ -61,7 +61,7 @@ CELERY_WORKER_CONCURRENCY = int(env("CELERY_WORKER_CONCURRENCY", "1"))
   the shell or a `.env` next to `docker-compose.yml`, not from `backend/.env`, so it would
   silently stay at the default.
 
-**Choosing the value** (once the real analysis is connected): run one analysis and check its peak
+**Choosing the value:** run one analysis and check its peak
 RAM with `docker stats`. Then concurrency ≈ min(CPU cores, free RAM ÷ RAM per analysis), leaving
 room for the web server and Postgres. Each process also has its own DB pool
 (`POSTGRES_POOL_MAX_SIZE`), so containers × concurrency × pool size must stay under Postgres's

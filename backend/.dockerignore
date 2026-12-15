@@ -9,3 +9,8 @@ db.sqlite3
 media/
 test_media/
 staticfiles/
+# Test run output
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/

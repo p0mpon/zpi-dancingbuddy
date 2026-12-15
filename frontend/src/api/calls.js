@@ -197,26 +197,6 @@ export const getVideoStream = async (videoId) => {
     return URL.createObjectURL(response.data);
 };
 
-export async function getMyFullVideo(id) {
-    try {
-        const response = await api.get(API_ENDPOINTS.my_video_details(id))
-        const stream_response = await api.get(API_ENDPOINTS.video_stream(id), {
-            responseType: 'blob',
-            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
-        });
-
-        const blob = URL.createObjectURL(stream_response.data);
-
-        return {
-            ...response.data,
-            file: blob
-        };
-    } catch (e) {
-        console.error(e);
-        throw e;
-    }
-}
-
 export async function editVideo(id, videoData) {
     try {
         const response = await api.patch(API_ENDPOINTS.my_video_details(id), videoData)
@@ -323,26 +303,6 @@ export async function getLibraryVideoDetails(id) {
     try {
         const response = await api.get(API_ENDPOINTS.video_details(id))
         return response.data;
-    } catch (e) {
-        console.error(e);
-        throw e;
-    }
-}
-
-export async function getFullLibraryVideo(id){
-    try {
-        const response = await api.get(API_ENDPOINTS.video_details(id))
-        const stream_response = await api.get(API_ENDPOINTS.video_stream(id), {
-            responseType: 'blob',
-            timeout: MEDIA_TRANSFER_TIMEOUT_MS,
-        });
-
-        const blob = URL.createObjectURL(stream_response.data);
-
-        return {
-            ...response.data,
-            file: blob
-        };
     } catch (e) {
         console.error(e);
         throw e;

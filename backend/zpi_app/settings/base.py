@@ -333,3 +333,6 @@ CELERY_TASK_ROUTES = {
     'dance_attempts.tasks.analyse_attempt': {'queue': CELERY_GRADING_QUEUE},
     'dance_attempts.tasks.normalize_attempt_recording': {'queue': CELERY_GRADING_QUEUE},
 }
+
+# `manage.py test` runs pytest (all of tests/, with the test settings): see zpi_app/test_runner.py.
+TEST_RUNNER = "zpi_app.test_runner.PytestTestRunner"

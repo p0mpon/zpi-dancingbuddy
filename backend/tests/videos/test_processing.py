@@ -23,10 +23,10 @@ from rest_framework.test import APITestCase
 from core.ffmpeg import FFmpegError, FFmpegTimeout, probe_video
 from core.testing import make_clip
 
-from . import services, tasks
-from .models import MAX_ANALYSIS_RUNS, AnalysisError, AnalysisStatus, Video
-from .serializers import LibraryVideoSerializer, VideoSerializer
-from .tasks import normalize_video_file
+from videos import services, tasks
+from videos.models import MAX_ANALYSIS_RUNS, AnalysisError, AnalysisStatus, Video
+from videos.serializers import LibraryVideoSerializer, VideoSerializer
+from videos.tasks import normalize_video_file
 
 TEST_MEDIA_ROOT = tempfile.mkdtemp()
 FRAMES = [{'frame_id': 0}]      # what the patched run_analysis returns

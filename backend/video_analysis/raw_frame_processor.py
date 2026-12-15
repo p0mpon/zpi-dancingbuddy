@@ -203,6 +203,9 @@ def process_raw_frames(
     median_dt = _calculate_frame_dt(parsed_frames)
     window_length, polyorder = _select_smoothing_params(median_dt)
 
+    timestamps = np.asarray(
+        [frame.timestamp for frame in parsed_frames], dtype=float
+    )
     world_coords = np.asarray(
         [frame.world_landmarks for frame in parsed_frames], dtype=float
     )
@@ -210,11 +213,18 @@ def process_raw_frames(
         [frame.vis_landmarks for frame in parsed_frames], dtype=float
     )
 
+
     smoothed_world_coords = smooth_coordinates(
-        world_coords, window_length=window_length, polyorder=polyorder
+        world_coords,
+        window_length=window_length,
+        polyorder=polyorder,
+        timestamps=timestamps,
     )
     smoothed_vis_coords = smooth_coordinates(
-        vis_coords, window_length=window_length, polyorder=polyorder
+        vis_coords,
+        window_length=window_length,
+        polyorder=polyorder,
+        timestamps=timestamps,
     )
 
     frames: list[Frame] = []
