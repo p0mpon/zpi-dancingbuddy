@@ -2,21 +2,16 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Badge, Button, Row, Col, Spinner} from 'react-bootstrap';
 import {Film} from 'react-bootstrap-icons';
 import {useNavigate, useSearchParams} from "react-router-dom";
-import {getFullVideo} from "../api/calls";
-import useInfiniteScroll from "../hooks/useInfiniteScroll";
+import {getAllVideos, getFullVideo} from "../api/calls";
+import VideoPreviewModal from "../components/Modals/VideoPreviewModal";
+import useInfiniteScroll from "../hooks/infinite_scroll";
 import VideoCard from "../components/PageContent/VideoCard";
-import {VIDEO_LIST_CONFIGS} from "../config/video_list_config";
 
 
-export default function VideoList({mode}) {
-    const config = VIDEO_LIST_CONFIGS[mode] || VIDEO_LIST_CONFIGS.general;
-    const { title, fetchFunction, VideoModal, filters } = config;
-    
+export default function VideoList() {
     const [searchParams, setSearchParams] = useSearchParams();
     const searchQuery = searchParams.get('search') || '';
     const difficultyQuery = searchParams.get('difficulty') || '';
-    const statusQuery = searchParams.get('analysis_status') || '';
-    const visibilityQuery = searchParams.get('visibility') || '';
     const navigate = useNavigate();
 
     const [videos, setVideos] = useState([]);
@@ -31,15 +26,7 @@ export default function VideoList({mode}) {
         setVideos([]);
         setNextUrl(null);
 
-        const params = {
-            search: searchParams.get('search') || '',
-            difficulty: searchParams.get('difficulty') || '',
-            analysisStatus: searchParams.get('analysis_status') || '',
-            visibility: searchParams.get('visibility') || '',
-            nextUrl: null,
-        };
-        
-        fetchFunction(params)
+        getAllVideos(searchQuery, difficultyQuery)
             .then(data => {
                 setVideos(data.results || []);
                 setNextUrl(data.next);
@@ -47,20 +34,12 @@ export default function VideoList({mode}) {
             })
             .catch(err => console.error("Failed to load videos:", err))
             .finally(() => setIsLoading(false));
-    }, [searchQuery, difficultyQuery, statusQuery, visibilityQuery, fetchFunction]);
+    }, [searchQuery, difficultyQuery]);
 
     const fetchNextPage = useCallback(() => {
         if (!nextUrl) return Promise.resolve();
 
-        const params = {
-            search: searchParams.get('search') || '',
-            difficulty: searchParams.get('difficulty') || '',
-            analysisStatus: searchParams.get('analysis_status') || '',
-            visibility: searchParams.get('visibility') || '',
-            nextUrl: nextUrl,
-        };
-        
-        return fetchFunction(params)
+        return getAllVideos(searchQuery, difficultyQuery, nextUrl)
             .then(data => {
                 const newVideos = data.results || [];
                 setVideos(prev => {
@@ -71,7 +50,7 @@ export default function VideoList({mode}) {
                 setNextUrl(data.next);
             })
             .catch(console.error);
-    }, [nextUrl, searchQuery, difficultyQuery, statusQuery, visibilityQuery]);
+    }, [nextUrl, searchQuery, difficultyQuery]);
 
     const { loaderRef, isLoadingMore } = useInfiniteScroll(fetchNextPage, !!nextUrl);
 
@@ -98,11 +77,14 @@ export default function VideoList({mode}) {
     const resetSearch = () => setSearchParams({});
 
     const showPreview = (video) => {
+        getFullVideo(video.id).then(videoData => {
+            setSelectedVideo(videoData);
+        });
         window.location.hash = `preview-${video.id}`;
     };
 
     const closePreview = () => {
-        window.history.pushState(null, '', window.location.pathname + window.location.search);
+        window.history.pushState(null, '', window.location.pathname);
         setSelectedVideo(null);
     };
 
@@ -141,8 +123,8 @@ export default function VideoList({mode}) {
                 <>
                     <Row xs={1} md={2} lg={3} className="g-4">
                         {videos.map((video) => (
-                            <Col>
-                                <VideoCard key={video.id} mode={mode} video={video} showPreview={showPreview} />
+                            <Col key={video.id}>
+                                { VideoCard(video, showPreview) }
                             </Col>
                         ))}
                     </Row>
@@ -157,7 +139,7 @@ export default function VideoList({mode}) {
                 </>
             )}
             {selectedVideo && (
-                <VideoModal
+                <VideoPreviewModal
                     previewVideo={selectedVideo}
                     onHide={closePreview}
                     switchToVideoView={switchToVideo}

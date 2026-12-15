@@ -20,8 +20,7 @@ api.interceptors.response.use(
             const ignoredEndpoints = originalRequest.url.includes(API_ENDPOINTS.login) ||
                 originalRequest.url.includes(API_ENDPOINTS.register) ||
                 originalRequest.url.includes(API_ENDPOINTS.csrf) ||
-                originalRequest.url.includes(API_ENDPOINTS.current_user)||
-                originalRequest.url.includes(API_ENDPOINTS.logout);
+                originalRequest.url.includes(API_ENDPOINTS.current_user);
 
             if (!ignoredEndpoints) {
                 window.location.href = '/login';
