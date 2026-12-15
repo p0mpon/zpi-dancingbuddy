@@ -1,6 +1,5 @@
 import React from "react";
-import {Alert, Button, Spinner} from "react-bootstrap";
-import {ArrowClockwise} from "react-bootstrap-icons";
+import {Spinner, Tab} from "react-bootstrap";
 import useInfiniteScroll from "../../../../hooks/useInfiniteScroll";
 import {formatDate} from "../../../../utils/date_format";
 import {useVideo} from "../../../../context/VideoContext";
@@ -10,18 +9,14 @@ export default function DanceAttemptsTab() {
         attempts,
         loadingAttempts,
         hasMoreAttempts,
-        fetchNextAttemptsPage,
-        reanalyzingAll,
-        reanalyzeProgress,
-        reanalyzeError,
-        reanalyzeAllAttempts,
+        fetchNextAttemptsPage
     } = useVideo();
 
     const { loaderRef, isLoadingMore } = useInfiniteScroll(fetchNextAttemptsPage, hasMoreAttempts);
 
     const lastAttempt = attempts.length > 0 ? attempts[0] : null;
     const previousAttempts = attempts.length > 1 ? attempts.slice(1) : [];
-
+    
     return (
         <div className="overflow-y-auto pe-2" style={{maxHeight: '460px'}}>
             {loadingAttempts && attempts.length === 0 ? (
@@ -35,40 +30,6 @@ export default function DanceAttemptsTab() {
                 </div>
             ) : (
                 <div className="d-flex flex-column gap-4">
-                    <div className="d-flex flex-column gap-2">
-                        <div className="d-flex justify-content-end">
-                            <Button
-                                variant="outline-light"
-                                size="sm"
-                                className="d-flex align-items-center gap-2"
-                                onClick={reanalyzeAllAttempts}
-                                disabled={reanalyzingAll}
-                            >
-                                {reanalyzingAll ? (
-                                    <>
-                                        <Spinner animation="border" size="sm"/>
-                                        <span>
-                                            {reanalyzeProgress.total > 0
-                                                ? `Reanalyzing (${reanalyzeProgress.completed}/${reanalyzeProgress.total})...`
-                                                : "Reanalyzing..."}
-                                        </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <ArrowClockwise size={14}/>
-                                        <span>Reanalyze all</span>
-                                    </>
-                                )}
-                            </Button>
-                        </div>
-
-                        {reanalyzeError && (
-                            <Alert variant="danger" className="py-2 px-3 mb-0 small">
-                                {reanalyzeError}
-                            </Alert>
-                        )}
-                    </div>
-
                     {lastAttempt && (
                         <div className="bg-dark bg-opacity-50 rounded-4 border border-secondary p-3 shadow-sm">
                             <h6 className="text-secondary text-uppercase fs-6 fw-semibold mb-3">Latest Attempt</h6>
@@ -84,8 +45,8 @@ export default function DanceAttemptsTab() {
                                                 <span className="text-light opacity-75 small">vs Prev</span>
                                                 <span
                                                     className={`fw-medium ${lastAttempt.score_diff_previous >= 0 ? 'text-success' : 'text-danger'}`}>
-                                                    {lastAttempt.score_diff_previous > 0 ? '+' : ''}{lastAttempt.score_diff_previous}
-                                                </span>
+                                                                                {lastAttempt.score_diff_previous > 0 ? '+' : ''}{lastAttempt.score_diff_previous}
+                                                                            </span>
                                             </div>
                                         )}
                                         {lastAttempt.score_diff_best !== null && (
@@ -93,16 +54,14 @@ export default function DanceAttemptsTab() {
                                                 <span className="text-light opacity-75 small">vs Best</span>
                                                 <span
                                                     className={`fw-medium ${lastAttempt.score_diff_best >= 0 ? 'text-success' : 'text-danger'}`}>
-                                                    {lastAttempt.score_diff_best > 0 ? '+' : ''}{lastAttempt.score_diff_best}
-                                                </span>
+                                                                                {lastAttempt.score_diff_best > 0 ? '+' : ''}{lastAttempt.score_diff_best}
+                                                                            </span>
                                             </div>
                                         )}
                                     </>
                                 ) : (
                                     <span
-                                        className={`${lastAttempt.status === 'failed' ? 'text-danger' : 'text-warning'} text-uppercase small fw-bold`}>
-                                        {lastAttempt.status}
-                                    </span>
+                                        className="text-warning text-uppercase small fw-bold">{lastAttempt.status}</span>
                                 )}
                             </div>
                         </div>
@@ -125,15 +84,12 @@ export default function DanceAttemptsTab() {
                                                 {attempt.score_diff_previous !== null && (
                                                     <span
                                                         className={`small fw-medium ${attempt.score_diff_previous >= 0 ? 'text-success' : 'text-danger'}`}>
-                                                        {attempt.score_diff_previous > 0 ? '+' : ''}{attempt.score_diff_previous}
-                                                    </span>
+                                                                                    {attempt.score_diff_previous > 0 ? '+' : ''}{attempt.score_diff_previous}
+                                                                                </span>
                                                 )}
                                             </div>
                                         ) : (
-                                            <span
-                                                className={`${attempt.status === 'failed' ? 'text-danger' : 'text-warning'} small text-uppercase`}>
-                                                {attempt.status}
-                                            </span>
+                                            <span className="text-warning small text-uppercase">{attempt.status}</span>
                                         )}
                                     </div>
                                 ))}
