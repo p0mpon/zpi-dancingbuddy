@@ -842,7 +842,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DanceAttempt'
+                $ref: '#/components/schemas/DanceAttemptDetails'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -918,7 +918,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DanceAttempt'
+                $ref: '#/components/schemas/DanceAttemptDetails'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
