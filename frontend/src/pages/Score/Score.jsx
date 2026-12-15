@@ -6,9 +6,8 @@ import './Score.css';
 import {getEndScore} from "../../config/dance_scoring";
 
 const ANALYSIS_POLL_INTERVAL_MS = 1500;
-const NORMALIZATION_POLL_INTERVAL_MS = 500;
-const MAX_NORMALIZATION_POLLS = 30;
-const STALE_UNNORMALIZED_MS = 2 * 60 * 1000;
+const NORMALIZATION_POLL_INTERVAL_MS = 1500;
+const MAX_NORMALIZATION_POLLS = 20;
 const MAX_VIDEO_RETRIES = 2;
 
 const sleep = (ms, signal) =>
@@ -41,7 +40,6 @@ const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
         const response = await fetch(streamUrl, {
             credentials: 'include',
             cache: 'no-store',
-            headers: { Range: 'bytes=0-0' },
             signal: controller.signal,
         });
         const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -56,12 +54,6 @@ const checkAttemptStreamReady = async (streamUrl, outerSignal) => {
     } finally {
         outerSignal?.removeEventListener('abort', onOuterAbort);
     }
-};
-
-const isStaleUnnormalizedAttempt = (attempt) => {
-    if (attempt?.is_normalized !== false || !attempt?.created_at) return false;
-    const createdAtMs = Date.parse(attempt.created_at);
-    return Number.isFinite(createdAtMs) && Date.now() - createdAtMs > STALE_UNNORMALIZED_MS;
 };
 
 // Extract the instructor video identifier across possible attempt payload shapes
@@ -285,26 +277,16 @@ export default function Score() {
                 }
 
                 const refVideoId = extractRefVideoId(fetchedAttempt);
-                const streamUrl = fetchedAttempt.recording_url
-                    ? getDanceAttemptStreamUrl(attemptId)
-                    : null;
-                const canStreamImmediately =
-                    Boolean(streamUrl) &&
-                    (fetchedAttempt.is_normalized === true || isStaleUnnormalizedAttempt(fetchedAttempt));
-
                 setScoreData(fetchedAttempt);
                 setInstructorVideoUrl(refVideoId ? getVideoStreamUrl(refVideoId) : null);
-                if (canStreamImmediately) {
-                    setUserVideoUrl(streamUrl);
-                    setIsNormalizingVideo(false);
-                } else if (!streamUrl) {
-                    setUserVideoUrl(null);
-                    setIsNormalizingVideo(false);
-                }
                 setIsLoading(false);
 
-                if (streamUrl && !canStreamImmediately) {
+                if (fetchedAttempt.recording_url) {
+                    const streamUrl = getDanceAttemptStreamUrl(attemptId);
                     await waitForNormalizedStream(streamUrl);
+                } else {
+                    setUserVideoUrl(null);
+                    setIsNormalizingVideo(false);
                 }
             } catch (err) {
                 if (err?.name === 'AbortError' || !isMounted) return;
