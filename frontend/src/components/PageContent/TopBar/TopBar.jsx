@@ -52,12 +52,11 @@ export default function TopBar({ showSearch, onOpenUpload }) {
                         <InputGroup className="gradient-search">
                             <Form.Control
                                 type="search"
-                                aria-label="Video search bar"
                                 placeholder="Search videos"
                                 value={inputValue}
                                 onChange={(e) => setInputValue(e.target.value)}
                             />
-                            <Button type="submit" className="gradient-search-btn" aria-label="Search">
+                            <Button type="submit" className="gradient-search-btn">
                                 <Search/>
                             </Button>
                         </InputGroup>

@@ -48,7 +48,7 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                     {video.thumbnail_url ? (
                         <img
                             src={video.thumbnail_url}
-                            alt={`${video.title} thumbnail`}
+                            alt={video.title}
                             className="w-100 h-100 object-fit-cover"
                         />
                     ) : (
@@ -62,9 +62,9 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                     <div className="d-flex flex-column justify-content-between min-w-0 flex-grow-1">
                         <div>
                             <div className="d-flex align-items-center flex-wrap gap-2 mb-1">
-                                <h2 className="classic-video-card__title mb-0 text-truncate">
+                                <h3 className="classic-video-card__title mb-0 text-truncate">
                                     {video.title}
-                                </h2>
+                                </h3>
 
                                 {video.difficulty && (
                                     <span className="classic-video-card__difficulty-badge">
@@ -140,12 +140,13 @@ export default function ClassicVideoCard({mode, video, showPreview, onVideoUpdat
                                     <MusicNoteBeamed size={15} className="flex-shrink-0"/>
                                     <span
                                         className="classic-video-card__meta-text"
+                                        title={`${video.song_title || "Unknown Song"}${video.song_author ? ` by ${video.song_author}` : ""}`}
                                     >
                                         {video.song_title || "Unknown Song"}
                                         {video.song_author ? (
                                             <>
                                                 {" "}
-                                                <span>by</span>{" "}
+                                                <span className="text-secondary">by</span>{" "}
                                                 {video.song_author}
                                             </>
                                         ) : null}
