@@ -135,9 +135,8 @@ def analyse_video(video_id):
 
     try:
         result = run_analysis(video.path_to_resource.path)
-    except Exception as e:
+    except Exception:
         logger.exception('Analysis of video %s failed', video_id)
-        logger.exception('Cause: %s', e)
         services.set_analysis_result(
             video_id=video_id, status=AnalysisStatus.FAILED, error_code=AnalysisError.ANALYSIS_FAILED,
         )
