@@ -7,12 +7,12 @@ export const VIDEO_LIST_CONFIGS = {
         title: "Browse Videos",
         fetchFunction: getAllVideos,
         VideoModal: LibraryPreviewModal,
-        filters: ['difficulty'],
+        filters: ['search', 'difficulty'],
     },
     user_specific: {
         title: "My Videos",
         fetchFunction: getMyVideos,
         VideoModal: MyPreviewModal,
-        filters: ['difficulty', 'analysis_status', 'visibility'],
+        filters: ['search', 'difficulty', 'analysis_status', 'visibility'],
     }
 };
