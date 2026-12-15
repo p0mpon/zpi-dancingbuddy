@@ -4,22 +4,14 @@ import {useState} from "react";
 import {VideoProvider} from "../../../context/VideoContext";
 import {PREVIEW_MODALS_CONFIGS} from "../../../config/preview_config";
 
-export default function MyPreviewModal({previewVideo, onHide, switchToVideoView, onVideoUpdated, onVideoDelete}) {
+export default function MyPreviewModal({previewVideo, onHide, switchToVideoView}) {
     const videoId = previewVideo?.id || previewVideo;
     return (
-        <VideoProvider
-            mode={'general'}
-            videoId={videoId}
-            onVideoUpdated={onVideoUpdated}
-            onVideoDelete={onVideoDelete}
-            onCloseModal={onHide}>
+        <VideoProvider videoId={videoId}>
             <VideoPreviewModal
                 onHide={onHide}
                 switchToVideoView={switchToVideoView}
-                tabs={PREVIEW_MODALS_CONFIGS.user_specific}
-                onVideoUpdated={onVideoUpdated}
-                onVideoDelete={onVideoDelete}
-            />
+                tabs={PREVIEW_MODALS_CONFIGS.user_specific}/>
         </VideoProvider>
     )
 }

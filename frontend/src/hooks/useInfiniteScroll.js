@@ -12,9 +12,7 @@ export default function useInfiniteScroll(loadMoreAction, hasMore) {
             if (entries[0].isIntersecting && hasMore) {
                 setIsLoadingMore(true);
 
-                Promise.resolve(loadMoreAction())
-                    .catch(() => {})
-                    .finally(() => {
+                Promise.resolve(loadMoreAction()).finally(() => {
                     setIsLoadingMore(false);
                 });
             }
